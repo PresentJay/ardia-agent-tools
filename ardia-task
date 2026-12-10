@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Run small, task-scoped reads through the official Ardia CLI."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+from urllib.parse import urlsplit
+
+TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
+
+def state_dir():
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home()/".local/state")/"ardia-workflow"
+
+def cli():
+    candidate = shutil.which("ardia") or Path.home()/".local/bin/ardia"
+    if not os.access(candidate, os.X_OK):
+        raise ValueError("Install the official Ardia Command Line plugin first.")
+    return str(candidate)
+
+def call(task, *args, timeout=25):
+    p = subprocess.run([cli(), "browse", "--session", task, "--pin-tab", *args],
+                       text=True, capture_output=True, timeout=timeout)
+    if p.returncode:
+        raise RuntimeError(f"Ardia command failed ({p.returncode}): {(p.stderr or p.stdout).strip()[:500]}")
+    return p.stdout
+
+def task_file(task):
+    if not TASK.fullmatch(task):
+        raise ValueError("Invalid task ID.")
+    return state_dir()/task
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("start", help="Open a new task's background tab")
+    s.add_argument("url")
+    sub.add_parser("list", help="List IDs tracked by this tool, not your browser tabs")
+    for name in ("snapshot", "read", "close"):
+        s = sub.add_parser(name)
+        s.add_argument("task")
+        if name == "snapshot":
+            s.add_argument("--diff", action="store_true")
+        if name == "read":
+            s.add_argument("selector", nargs="?", default="main")
+    a = p.parse_args()
+    if a.cmd=="list":
+        print(json.dumps({"tasks": sorted(f.name for f in state_dir().glob("aw-*") if TASK.fullmatch(f.name))}))
+    elif a.cmd=="start":
+        url = urlsplit(a.url)
+        if url.scheme not in ("http","https") or not url.hostname or url.username or url.password:
+            raise ValueError("Provide an http(s) page URL without embedded credentials.")
+        task = "aw-"+uuid.uuid4().hex[:16]
+        f = task_file(task)
+        f.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        f.touch(mode=0o600,exist_ok=False)
+        try:
+            call(task,"open",a.url)
+        except (RuntimeError,OSError,subprocess.TimeoutExpired,ValueError):
+            try:
+                call(task,"close",timeout=8)
+                f.unlink()
+            except (RuntimeError,OSError,subprocess.TimeoutExpired,ValueError):
+                print(f"Could not verify cleanup. Tracked task: {task}",file=sys.stderr)
+            raise
+        print(json.dumps({"task":task}))
+    else:
+        f = task_file(a.task)
+        if not f.is_file():
+            raise ValueError("This task is not tracked. Start a new one; do not attach to an existing tab.")
+        if a.cmd=="close":
+            call(a.task,"close")
+            f.unlink()
+            print(json.dumps({"closed":a.task}))
+        elif a.cmd=="snapshot":
+            args = ["snapshot","-i"]
+            if a.diff: args.append("--diff")
+            print(call(a.task,*args,"--json").rstrip())
+        else:
+            if a.selector.startswith("-"):
+                raise ValueError("Pass a CSS selector, not a CLI flag.")
+            print(call(a.task,"get","text",a.selector,"--json").rstrip())
+
+if __name__=="__main__":
+    try:
+        main()
+    except (ValueError,RuntimeError,OSError,subprocess.TimeoutExpired) as e:
+        sys.exit(f"ardia-task: {e}")
