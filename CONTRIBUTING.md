@@ -9,3 +9,5 @@ The CLI and MCP share `ardia_tasks.py`. Keep browser work on named background ta
 Keep `ardia-task` as the CLI and plugin ID. **Ardia Agent Tools** is the display name, not an official Ardia product.
 
 For a paired local baseline, run `python3 examples/benchmark.py --baseline-dir /path/to/older-checkout --rounds 15`. The benchmark warms each MCP server, alternates their order, and measures a complete read with a new background tab on every call. It does not include model or internet latency.
+
+To compare the current MCP with the official CLI (separate commands, batch, and native read), run `python3 examples/compare_cli.py --rounds 20`. It reports no other tab data or model timings.

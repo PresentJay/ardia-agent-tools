@@ -6,9 +6,15 @@
 
 [Website](https://presentjay.github.io/ardia-task/) · [Install](#install-once) · [Contribute](CONTRIBUTING.md)
 
-Give Claude Code or Codex its own Ardia background tab without losing the one you're using. This unofficial plugin bundles an automatically discoverable skill, a local read-focused MCP server, and an optional CLI.
+Keep your Arc-style Ardia workspace. Let Claude Code or Codex read pages in tabs it owns, without handing over the tab you're using. Ardia Agent Tools adds a small local MCP and an agent skill on top of the official CLI.
 
-**Requires:** macOS, Python 3, and a running Ardia with the [official Command Line plugin](https://ardia.dev/cli/) enabled. No model key, extra daemon, or remote browser endpoint. Install only in a local agent on the same Mac.
+**Why add it?** Ask for a page heading or status in plain language. A one-off read handles open → read → cleanup in one typed call. Longer reads get a task ID to resume or close separately. No CLI syntax to remember, no additional model, no remote listener.
+
+Ardia itself already supports background tabs and agents. We took inspiration from [Aside's bring-your-own-agent interface](https://docs.aside.com/help/developers) and [ego(lite)'s task-scoped Spaces](https://www.egolite.app/document/en/docs/space). This plugin is for Ardia only; it doesn't add those products' full browser controls, integration, account isolation, or Arc support.
+
+**Measured on the same Mac:** 545 ms median via MCP vs. 630 ms for three separate CLI commands and 462 ms for one native batch. The raw batch is faster. Pick this for the narrow agent interface and tab lifecycle, not to replace the native CLI in scripts. [All four methods and how to reproduce](PERFORMANCE.md).
+
+**Requires:** macOS, Python 3, and a running Ardia with the [official Command Line plugin](https://ardia.dev/cli/) enabled. Install only in a local agent on the same Mac.
 
 ## Install once
 
@@ -24,7 +30,7 @@ codex plugin marketplace add PresentJay/ardia-task --ref main
 codex plugin add ardia-task@presentjay-ardia
 ```
 
-Open a new session after installing. These commands add a community marketplace; they do not install from an official curated directory.
+Open a new local session after installing. If the trial prompt cannot connect, first confirm Ardia is open, `ardia --version` works, and the app has approved CLI control; then check the client's plugin/MCP status. These commands add a community marketplace; they do not install from an official curated directory.
 
 Then ask normally:
 

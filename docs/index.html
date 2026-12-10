@@ -22,8 +22,8 @@
     <section class="hero" aria-labelledby="hero-title">
       <div>
         <p class="eyebrow"><i aria-hidden="true"></i> LOCAL BROWSER TOOLS / MACOS</p>
-        <h1 id="hero-title">Your agent gets<br>its own tab.</h1>
-        <p class="lead">Use Claude Code or Codex to read pages in Ardia while you keep working in the window you already have open.</p>
+        <h1 id="hero-title">Keep your workspace.<br>Give your agent a tab.</h1>
+        <p class="lead">Keep the Arc-style workspace you moved to Ardia. Let Claude Code or Codex read a page in its own background tab, then close it. One local plugin, no second browser.</p>
         <div class="actions"><a class="button primary" href="#install">Install the plugin <span aria-hidden="true">↓</span></a><a class="button secondary" href="https://github.com/PresentJay/ardia-task">View source <span aria-hidden="true">↗</span></a></div>
         <p class="subtle note">Unofficial · Apache 2.0 · No extra API key</p>
       </div>
@@ -42,7 +42,7 @@
     <section class="quick" aria-label="At a glance">
       <div><strong>One install</strong><span>Skill + local MCP</span></div>
       <div><strong>Separate task IDs</strong><span>Resume a read or close just that task</span></div>
-      <div><strong>26% lower median</strong><span>741 → 546 ms in the <a href="https://github.com/PresentJay/ardia-task/blob/main/PERFORMANCE.md">local v0.2.1 benchmark</a></span></div>
+      <div><strong>One tool call</strong><span>Open, read, and clean up a one-off task</span></div>
     </section>
     <section class="section split" id="install">
       <div><p class="eyebrow">01 / SETUP</p><h2>Install once.<br>Ask normally.</h2><p class="subtle">Requires Python 3 and Ardia on the same Mac with its official <a href="https://ardia.dev/cli/">Command Line plugin</a> enabled. Start a new agent session after install.</p></div>
@@ -63,8 +63,18 @@ codex plugin add ardia-task@presentjay-ardia</code></pre></div>
       </div>
       <a class="text-link" href="https://github.com/PresentJay/ardia-task/tree/main/examples">Run the synthetic examples ↗</a>
     </section>
+    <section class="section" id="proof">
+      <p class="eyebrow">03 / MEASURED</p><h2>Same browser. Same task.</h2>
+      <div class="cards">
+        <article><span>ARDIA TASK MCP</span><h3>545 ms</h3><p>One typed read with tab cleanup.</p></article>
+        <article><span>OFFICIAL CLI · SEPARATE STEPS</span><h3>630 ms</h3><p>Open, get text, close.</p></article>
+        <article><span>OFFICIAL CLI · BATCH</span><h3>462 ms</h3><p>Fastest on this fixture. Use it for tuned scripts.</p></article>
+      </div>
+      <p class="subtle small">Local medians, 20 samples each, no model calls. Ardia already provides background tabs. This plugin adds the agent-facing tool and task lifecycle.</p>
+      <a class="text-link" href="https://github.com/PresentJay/ardia-task/blob/main/PERFORMANCE.md">See all four methods and reproduce ↗</a>
+    </section>
     <section class="section limits">
-      <div><p class="eyebrow">03 / SCOPE</p><h2>Local by design.</h2></div>
+      <div><p class="eyebrow">04 / SCOPE</p><h2>Local by design.</h2></div>
       <p class="subtle">The bundled MCP is read-focused. It doesn’t expose a remote listener, arbitrary scripts, or credential export. Task tabs share their browser profile’s login; a task ID is not a separate account.</p>
     </section>
     <section class="contribution">
