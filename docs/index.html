@@ -6,7 +6,7 @@
   <title>Ardia Agent Tools · Give your agent its own tab</title>
   <meta name="description" content="Use Claude Code or Codex with Ardia without giving up the tab you're using. A local, open-source plugin for macOS.">
   <meta property="og:title" content="Ardia Agent Tools">
-  <meta property="og:description" content="An Ardia tab for your agent, not the one you're using.">
+  <meta property="og:description" content="Two links, one request. Native Ardia batches without a script.">
   <meta property="og:url" content="https://presentjay.github.io/ardia-task/">
   <meta property="og:type" content="website">
   <link rel="canonical" href="https://presentjay.github.io/ardia-task/">
@@ -27,16 +27,17 @@
         <div class="actions"><a class="button primary" href="#install">Install the plugin <span aria-hidden="true">↓</span></a><a class="button secondary" href="https://github.com/PresentJay/ardia-task">View source <span aria-hidden="true">↗</span></a></div>
         <p class="subtle note">Unofficial · Apache 2.0 · No extra API key</p>
       </div>
-      <figure class="sample" aria-labelledby="sample-caption">
-        <div class="sample-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>EXAMPLE WORKFLOW</span></div>
+      <figure class="sample workflow" aria-labelledby="sample-caption">
+        <div class="sample-head"><span>READ PLAN</span><span class="flow-badge">YOUR TAB STAYS PUT</span></div>
         <div class="sample-main">
-          <div class="tray"><span class="tab current">Your tab <small>unchanged</small></span><span class="tab hidden-tab">Agent tab <small>background</small></span></div>
-          <p class="prompt">“Compare the title and status on these two preview links. Keep my tab as it is.”</p>
-          <div class="trace"><span>01</span><span>Group requested fields by page</span><b>PLAN</b></div>
-          <div class="trace"><span>02</span><span>Run two native batches in parallel</span><b>BATCH</b></div>
-          <div class="trace"><span>03</span><span>Return labeled results and close both tabs</span><b>DONE</b></div>
+          <div class="flow-request"><span>1 AGENT REQUEST</span><p>“Compare the title and status on these two preview links.”</p></div>
+          <div class="flow-lanes" aria-label="Two native batches run in parallel">
+            <div><span>01 / PREVIEW A</span><strong>Native batch A</strong><small>Open → read fields → close</small></div>
+            <div><span>02 / PREVIEW B</span><strong>Native batch B</strong><small>Open → read fields → close</small></div>
+          </div>
+          <div class="flow-result">4 labeled fields back</div>
         </div>
-        <figcaption id="sample-caption">Two-page read plan; no shell script or second browser.</figcaption>
+        <figcaption id="sample-caption">Separate background tabs. No batch script to write.</figcaption>
       </figure>
     </section>
     <section class="quick" aria-label="At a glance">
@@ -44,8 +45,22 @@
       <div><strong>Separate task IDs</strong><span>Resume a read or close just that task</span></div>
       <div><strong>One tool call</strong><span>Read multiple pages and fields, then clean up</span></div>
     </section>
+    <section class="section" id="proof">
+      <p class="eyebrow">01 / MEASURED</p>
+      <h2>Batch speed, without writing the batch.</h2>
+      <figure class="proof-figure" aria-labelledby="proof-caption">
+        <figcaption id="proof-caption"><strong>Two pages, four fields</strong><span>Elapsed time · shorter is better</span></figcaption>
+        <ol class="proof-bars">
+          <li class="proof-featured"><span>Ardia Task plan</span><div class="proof-track" aria-hidden="true"><i style="--size:39%"></i></div><b>532 ms</b></li>
+          <li><span>Hand-written parallel batches</span><div class="proof-track" aria-hidden="true"><i style="--size:38.5%"></i></div><b>526 ms</b></li>
+          <li><span>Eight serial CLI commands</span><div class="proof-track" aria-hidden="true"><i style="--size:100%"></i></div><b>1,365 ms</b></li>
+        </ol>
+        <div class="proof-note"><strong>Within 7 ms of hand-written batches.</strong><span>Local medians · 12 runs per method · no model time</span></div>
+      </figure>
+      <a class="text-link" href="https://github.com/PresentJay/ardia-task/blob/main/PERFORMANCE.md">See the method, failure test, and reproduction ↗</a>
+    </section>
     <section class="section split" id="install">
-      <div><p class="eyebrow">01 / SETUP</p><h2>Install once.<br>Ask normally.</h2><p class="subtle">Requires Python 3 and Ardia on the same Mac with its official <a href="https://ardia.dev/cli/">Command Line plugin</a> enabled. Start a new agent session after install.</p></div>
+      <div><p class="eyebrow">02 / SETUP</p><h2>Install once.<br>Ask normally.</h2><p class="subtle">Requires Python 3 and Ardia on the same Mac with its official <a href="https://ardia.dev/cli/">Command Line plugin</a> enabled. Start a new agent session after install.</p></div>
       <div class="blocks">
         <div class="codebox"><h3>Claude Code</h3><pre><code>claude plugin marketplace add https://github.com/PresentJay/ardia-task.git
 claude plugin install ardia-task@presentjay-ardia</code></pre></div>
@@ -55,23 +70,13 @@ codex plugin add ardia-task@presentjay-ardia</code></pre></div>
       </div>
     </section>
     <section class="section" id="examples">
-      <p class="eyebrow">02 / EXAMPLES</p><h2>Start with a real task.</h2>
+      <p class="eyebrow">03 / EXAMPLES</p><h2>Start with a real task.</h2>
       <div class="cards">
         <article><span>01</span><h3>Check a preview</h3><p>Read just the heading or status field on a local docs preview.</p></article>
         <article><span>02</span><h3>Compare two releases</h3><p>Read two versions in separate tasks and match each result to the right page.</p></article>
         <article><span>03</span><h3>Pick up where you left off</h3><p>Keep the task ID, resume the read later, then close only that task.</p></article>
       </div>
       <a class="text-link" href="https://github.com/PresentJay/ardia-task/tree/main/examples">Run the synthetic examples ↗</a>
-    </section>
-    <section class="section" id="proof">
-      <p class="eyebrow">03 / MEASURED</p><h2>Same browser. Same task.</h2>
-      <div class="cards">
-        <article><span>ARDIA TASK MCP</span><h3>532 ms</h3><p>One read plan, two parallel native batches.</p></article>
-        <article><span>OFFICIAL CLI · SEPARATE STEPS</span><h3>1,365 ms</h3><p>Eight serial CLI commands across two tabs.</p></article>
-        <article><span>OFFICIAL CLI · PARALLEL BATCHES</span><h3>526 ms</h3><p>Two hand-written batches, same pages and fields.</p></article>
-      </div>
-      <p class="subtle small">Local medians, 12 samples each, no model calls. Ardia supplies the background tabs and batch engine. The plugin gets the agent onto that fast path from URLs and CSS text fields.</p>
-      <a class="text-link" href="https://github.com/PresentJay/ardia-task/blob/main/PERFORMANCE.md">See the method, failure test, and reproduction ↗</a>
     </section>
     <section class="section limits">
       <div><p class="eyebrow">04 / SCOPE</p><h2>Local by design.</h2></div>

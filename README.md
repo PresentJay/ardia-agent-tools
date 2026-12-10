@@ -8,11 +8,13 @@
 
 Keep your Arc-style Ardia workspace. Let Claude Code or Codex read pages in tabs it owns, without handing over the tab you're using. Ardia Agent Tools adds a small local MCP and an agent skill on top of the official CLI.
 
-**Ask for results, not browser commands.** Give your agent the pages and fields you want. One read plan builds one native Ardia batch per page, runs up to two in parallel, and closes its own tabs. If one page fails, you still get the other page's result.
+[![Two links, one agent request, two parallel Ardia batches. Local medians: Ardia Task 532 ms, hand-written parallel batches 526 ms, eight serial commands 1,365 ms.](docs/read-plan.svg)](PERFORMANCE.md)
+
+**Ask for results, not browser commands.** One read plan builds one native Ardia batch per page, runs up to two in parallel, and closes its own tabs. If one page fails, the other result is still returned.
+
+In a local test with two pages and four fields, the plan took **532 ms**, within **7 ms** of hand-written parallel batches (**526 ms**). Eight serial CLI commands took **1,365 ms**. Medians of 12 runs per method, excluding model time. [How to reproduce](PERFORMANCE.md).
 
 Ardia already does background tabs. This plugin makes batching the default for common reads in Codex and Claude Code, with no second browser or extra key. Inspired by [Aside's external-agent interface](https://docs.aside.com/help/developers) and [ego(lite)'s task-scoped Spaces](https://www.egolite.app/document/en/docs/space); it doesn't add their broader controls or isolate accounts.
-
-**Measured:** Two pages, four fields, one MCP call. Median 532 ms vs. 526 ms for hand-written parallel CLI batches and 1,365 ms for eight serial CLI commands on the same Mac. [Method, limits, and reproduction](PERFORMANCE.md).
 
 **Requires:** macOS, Python 3, and a running Ardia with the [official Command Line plugin](https://ardia.dev/cli/) enabled. Install only in a local agent on the same Mac.
 
