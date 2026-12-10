@@ -78,3 +78,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;font: .86rem/1.75
 .proof-note{border-top:1px solid var(--line);padding-top:12px;display:flex;justify-content:space-between;gap:4px 15px;flex-wrap:wrap;font-size:.78rem;color:var(--soft)}
 .proof-note strong{color:var(--ink);font-size:.86rem}
 @media(max-width:600px){.sample-main{padding:14px}.flow-lanes>div{padding:9px}.flow-lanes span{font-size:.59rem}.proof-figure{padding:14px}.proof-bars li{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}.proof-bars .proof-track{grid-row:2;grid-column:1/-1}.proof-bars b{grid-row:1;grid-column:2}}
+
+.batch-video{margin:22px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#131722}
+.batch-video video{display:block;width:100%;height:auto;aspect-ratio:840/406}
+.batch-video figcaption{line-height:1.5}

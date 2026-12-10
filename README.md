@@ -6,9 +6,14 @@
 
 [Website](https://presentjay.github.io/ardia-task/) · [Install](#install-once) · [Contribute](CONTRIBUTING.md)
 
-Keep your Arc-style Ardia workspace. Let Claude Code or Codex read pages in tabs it owns, without handing over the tab you're using. Ardia Agent Tools adds a small local MCP and an agent skill on top of the official CLI.
+**Arc-style browsing. No second browser for your agent.** Ardia Agent Tools gives Claude Code or Codex a direct path to Ardia's native CLI batches. Keep working in your own tab while the agent reads and compares pages in its own.
 
-[![Two links, one agent request, two parallel Ardia batches. Local medians: Ardia Task 532 ms, hand-written parallel batches 526 ms, eight serial commands 1,365 ms.](docs/read-plan.svg)](PERFORMANCE.md)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/batch-demo.png">
+  <img src="docs/batch-demo.gif" width="840" alt="Execution diagram: eight serial CLI commands versus one Ardia Task request that runs two native batches in parallel. Local medians 1,365 ms and 532 ms; hand-written parallel batches 526 ms.">
+</picture>
+
+[Static infographic](docs/read-plan.svg) · [Benchmark and reproduction](PERFORMANCE.md)
 
 **Ask for results, not browser commands.** One read plan builds one native Ardia batch per page, runs up to two in parallel, and closes its own tabs. If one page fails, the other result is still returned.
 
