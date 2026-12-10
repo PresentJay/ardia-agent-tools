@@ -8,7 +8,7 @@ Give Claude Code or Codex its own Ardia background tab without losing the one yo
 
 **Claude Code**
 ```sh
-claude plugin marketplace add PresentJay/ardia-task
+claude plugin marketplace add https://github.com/PresentJay/ardia-task.git
 claude plugin install ardia-task@presentjay-ardia
 ```
 
