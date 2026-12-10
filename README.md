@@ -1,5 +1,11 @@
 # Ardia Agent Tools
 
+[![GitHub stars](https://img.shields.io/github/stars/PresentJay/ardia-task?style=flat)](https://github.com/PresentJay/ardia-task/stargazers)
+[![Checks](https://github.com/PresentJay/ardia-task/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/PresentJay/ardia-task/actions/workflows/checks.yml)
+[![Apache 2.0](https://img.shields.io/github/license/PresentJay/ardia-task)](LICENSE)
+
+[Website](https://presentjay.github.io/ardia-task/) · [Install](#install-once) · [Contribute](CONTRIBUTING.md)
+
 Give Claude Code or Codex its own Ardia background tab without losing the one you're using. This unofficial plugin bundles an automatically discoverable skill, a local read-focused MCP server, and an optional CLI.
 
 **Requires:** macOS, Python 3, and a running Ardia with the [official Command Line plugin](https://ardia.dev/cli/) enabled. No model key, extra daemon, or remote browser endpoint. Install only in a local agent on the same Mac.

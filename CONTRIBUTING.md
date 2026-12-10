@@ -1,7 +1,7 @@
 # Contributing to Ardia Agent Tools
 
 1. Clone the repository and enable Ardia's official Command Line plugin on your Mac.
-2. Run `python3 examples/demo.py all` and `python3 examples/mcp_smoke.py`. They serve fake pages on loopback and do not need credentials.
+2. Run `python3 -m unittest discover -s tests -v` for offline checks; no browser or credentials needed. For browser changes, run `python3 examples/demo.py all` and `python3 examples/mcp_smoke.py`. They serve fake pages on loopback and do not need credentials.
 3. Pick an open issue. A small PR with a reproduction, expected behavior, and test output is better than a rewrite.
 
 The CLI and MCP share `ardia_tasks.py`. Keep browser work on named background tabs, never export session secrets, and never fall back to the user's active tab. Prefer synthetic test fixtures. If comparing performance, report Ardia/CLI versions, sample sizes, median and p90, and whether tabs are new or reused. Do not include private URLs or profiles in repros.
