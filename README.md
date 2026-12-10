@@ -1,4 +1,4 @@
-# Ardia Task
+# Ardia Agent Tools
 
 Give Claude Code or Codex its own Ardia background tab without losing the one you're using. This unofficial plugin bundles an automatically discoverable skill, a local read-focused MCP server, and an optional CLI.
 
@@ -57,6 +57,10 @@ python3 examples/mcp_smoke.py
 ```
 
 Both start a synthetic loopback site. The CLI examples cover a docs preview, a parallel release comparison, and resuming a task across invocations. The MCP smoke covers negotiation, tool discovery, reading, and cleanup. See [examples and references](examples/README.md).
+
+## Contribute
+
+See [the local performance comparison](PERFORMANCE.md). Start with [the contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/PresentJay/ardia-task/issues).
 
 ## License
 

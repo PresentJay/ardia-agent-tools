@@ -1,6 +1,6 @@
 {
   "name": "ardia-task",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Read approved sites in task-owned Ardia background tabs with Claude Code or Codex. No foreground takeover.",
   "author": {
     "name": "PresentJay"
@@ -10,5 +10,8 @@
   "license": "Apache-2.0",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
-  "requires_local_executor": true
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Ardia Agent Tools"
+  }
 }

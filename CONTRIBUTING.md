@@ -1,0 +1,11 @@
+# Contributing to Ardia Agent Tools
+
+1. Clone the repository and enable Ardia's official Command Line plugin on your Mac.
+2. Run `python3 examples/demo.py all` and `python3 examples/mcp_smoke.py`. They serve fake pages on loopback and do not need credentials.
+3. Pick an open issue. A small PR with a reproduction, expected behavior, and test output is better than a rewrite.
+
+The CLI and MCP share `ardia_tasks.py`. Keep browser work on named background tabs, never export session secrets, and never fall back to the user's active tab. Prefer synthetic test fixtures. If comparing performance, report Ardia/CLI versions, sample sizes, median and p90, and whether tabs are new or reused. Do not include private URLs or profiles in repros.
+
+Keep `ardia-task` as the CLI and plugin ID. **Ardia Agent Tools** is the display name, not an official Ardia product.
+
+For a paired local baseline, run `python3 examples/benchmark.py --baseline-dir /path/to/older-checkout --rounds 15`. The benchmark warms each MCP server, alternates their order, and measures a complete read with a new background tab on every call. It does not include model or internet latency.
