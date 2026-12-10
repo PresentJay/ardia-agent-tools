@@ -47,6 +47,57 @@ class TaskContract(unittest.TestCase):
                 tasks.read_page("file:///tmp/fixture")
         browser.assert_not_called()
 
+
+def fixture(label):
+    return {"label": label, "url": "https://example.com",
+            "fields": [{"name": "heading", "selector": "h1"}, {"name": "status", "selector": "#status"}]}
+
+def batch_fixture(args):
+    steps = [json.loads(v) for v in args[3:]]
+    values = [{"background": True}, {"text": "Preview"}, {"text": "Ready"}, {"closed": True}]
+    return json.dumps([{"command": step, "success": True, "result": val}
+                       for step, val in zip(steps, values)])
+
+class PlanContract(unittest.TestCase):
+    def setUp(self):
+        scratch = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch}))
+        self.enterContext(patch.object(tasks, "cli", return_value="ardia"))
+
+    def test_two_batches_same_order_no_separate_closes(self):
+        with patch.object(tasks, "call", side_effect=lambda task, *a: batch_fixture(a)) as call:
+            rows = mcp.run("ardia_read_plan", {"pages": [fixture("old"), fixture("new")]})["pages"]
+        self.assertEqual([r["label"] for r in rows], ["old", "new"])
+        self.assertEqual([r["fields"] for r in rows], [{"heading": "Preview", "status": "Ready"}]*2)
+        self.assertEqual(call.call_count, 2)
+        self.assertEqual(len({c.args[0] for c in call.call_args_list}), 2)
+        for c in call.call_args_list:
+            self.assertEqual(c.args[1:4], ("batch", "--bail", "--json"))
+            steps = [json.loads(v) for v in c.args[4:]]
+            self.assertEqual(steps, [["open", "https://example.com"], ["get", "text", "h1"],
+                                     ["get", "text", "#status"], ["close"]])
+        self.assertEqual(tasks.list_tasks(), {"tasks": []})
+
+    def test_failure_attempts_close_and_preserves_task_on_second_failure(self):
+        with patch.object(tasks, "call", side_effect=[RuntimeError("missing"), "{}"]) as call:
+            row = tasks.read_plan([fixture("bad")])["pages"][0]
+        self.assertEqual(row["error"], "read_failed")
+        self.assertEqual(call.call_args_list[1].args[1], "close")
+        self.assertEqual(tasks.list_tasks(), {"tasks": []})
+        with patch.object(tasks, "call", side_effect=RuntimeError("no connection")):
+            row = tasks.read_plan([fixture("bad")])["pages"][0]
+        self.assertEqual(row["error"], "cleanup_unverified")
+        self.assertEqual(tasks.list_tasks(), {"tasks": [row["task"]]})
+
+    def test_rejects_whole_plan_before_any_browser_call(self):
+        bad = fixture("bad")
+        bad["fields"][1]["selector"] = " --json"
+        with patch.object(tasks, "call") as call:
+            with self.assertRaises(ValueError):
+                tasks.read_plan([fixture("valid"), bad])
+        call.assert_not_called()
+        self.assertEqual(tasks.list_tasks(), {"tasks": []})
+
 class PackageContract(unittest.TestCase):
     def artifact(self, path):
         return json.loads((ROOT/path).read_text())
@@ -67,5 +118,5 @@ class PackageContract(unittest.TestCase):
     def test_tools_list_is_read_focused(self):
         response = mcp.response({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         self.assertEqual({t["name"] for t in response["result"]["tools"]},
-                         {"ardia_read_page", "ardia_task_start", "ardia_task_snapshot",
+                         {"ardia_read_page", "ardia_read_plan", "ardia_task_start", "ardia_task_snapshot",
                           "ardia_task_read", "ardia_task_close", "ardia_tasks_list"})

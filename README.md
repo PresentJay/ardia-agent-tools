@@ -8,15 +8,18 @@
 
 Keep your Arc-style Ardia workspace. Let Claude Code or Codex read pages in tabs it owns, without handing over the tab you're using. Ardia Agent Tools adds a small local MCP and an agent skill on top of the official CLI.
 
-**Why add it?** Ask for a page heading or status in plain language. A one-off read handles open → read → cleanup in one typed call. Longer reads get a task ID to resume or close separately. No CLI syntax to remember, no additional model, no remote listener.
+**Ask for results, not browser commands.** Give your agent the pages and fields you want. One read plan builds one native Ardia batch per page, runs up to two in parallel, and closes its own tabs. If one page fails, you still get the other page's result.
 
-Ardia itself already supports background tabs and agents. We took inspiration from [Aside's bring-your-own-agent interface](https://docs.aside.com/help/developers) and [ego(lite)'s task-scoped Spaces](https://www.egolite.app/document/en/docs/space). This plugin is for Ardia only; it doesn't add those products' full browser controls, integration, account isolation, or Arc support.
+Ardia already does background tabs. This plugin makes batching the default for common reads in Codex and Claude Code, with no second browser or extra key. Inspired by [Aside's external-agent interface](https://docs.aside.com/help/developers) and [ego(lite)'s task-scoped Spaces](https://www.egolite.app/document/en/docs/space); it doesn't add their broader controls or isolate accounts.
 
-**Measured on the same Mac:** 545 ms median via MCP vs. 630 ms for three separate CLI commands and 462 ms for one native batch. The raw batch is faster. Pick this for the narrow agent interface and tab lifecycle, not to replace the native CLI in scripts. [All four methods and how to reproduce](PERFORMANCE.md).
+**Measured:** Two pages, four fields, one MCP call. Median 532 ms vs. 526 ms for hand-written parallel CLI batches and 1,365 ms for eight serial CLI commands on the same Mac. [Method, limits, and reproduction](PERFORMANCE.md).
 
 **Requires:** macOS, Python 3, and a running Ardia with the [official Command Line plugin](https://ardia.dev/cli/) enabled. Install only in a local agent on the same Mac.
 
 ## Install once
+
+1. In Ardia, enable **Settings → Plugins → Command Line**, approve control if prompted, and check `ardia --version`.
+2. Run the two commands below for your agent, then start a new local session.
 
 **Claude Code**
 ```sh
@@ -36,14 +39,15 @@ Then ask normally:
 
 > Use Ardia to read the main heading on https://example.com without switching my tab.
 
-> Ardia로 두 미리보기 페이지의 제목을 확인하고 바뀐 점만 알려줘.
+> Ardia로 두 미리보기 URL의 제목이랑 상태를 읽고 바뀐 점만 알려줘. 내가 보는 탭은 그대로 둬.
 
-The bundled skill routes one-off reads to `ardia_read_page` and multi-step reads to a reusable task ID. You don't need to remember the tool name. Tool use is still subject to client permissions, and task separation doesn't separate account logins.
+The skill routes one field to `ardia_read_page`, several pages or fields to `ardia_read_plan`, and work you want to resume to a task ID. The plan accepts 1–4 authorized pages, up to four CSS text fields per page, and caps field output at 1,500 characters (reported when truncated). Task separation doesn't separate account logins.
 
 ## What the MCP exposes
 
 | Tool | Use |
 | --- | --- |
+| `ardia_read_plan` | Compare pages or read several text fields. Results are labeled by page and per-page failures are reported. |
 | `ardia_read_page` | Read a selector on one URL and close the background tab in the same call. |
 | `ardia_task_start` · `ardia_task_snapshot` · `ardia_task_read` | Open a task, inspect its interactive snapshot, or read a specific element in later calls. |
 | `ardia_task_close` · `ardia_tasks_list` | Close only the tracked task or list local task IDs. The list isn't a liveness check. |
@@ -66,6 +70,7 @@ If plugin installation is unavailable, clone the repository and register `python
 ```sh
 python3 examples/demo.py all
 python3 examples/mcp_smoke.py
+python3 examples/read_plan_smoke.py --rounds 1
 ```
 
 Both start a synthetic loopback site. The CLI examples cover a docs preview, a parallel release comparison, and resuming a task across invocations. The MCP smoke covers negotiation, tool discovery, reading, and cleanup. See [examples and references](examples/README.md).

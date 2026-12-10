@@ -1,5 +1,25 @@
 # Ardia Task vs the official Ardia CLI
 
+## 0.3.0: two pages, four fields
+
+Read the heading and release note on each of two independent localhost pages. All three methods returned the same fields. Warmed and run in rotating order, 12 samples each. Apple M4 Pro, Ardia 0.2.50 / CLI 0.7.0. No model, login, or internet latency in the table.
+
+| Method | Native CLI invocations | Median | p90 |
+| --- | ---: | ---: | ---: |
+| Eight separate, serial CLI commands | 8 | 1,364.7 ms | 1,379.7 ms |
+| Two hand-written native batches, run concurrently | 2 | 525.5 ms | 543.1 ms |
+| **One Ardia Task MCP plan**, runs two native batches | **2** | **532.3 ms** | **545.5 ms** |
+
+The plan's median was about 61% below the serial workflow and 6.8 ms above the optimized native baseline. These are browser-operation timings from a running MCP client, not end-to-end agent or competitor speeds. A shell script can also launch both batches in one shell call; the plan replaces shell syntax and cleanup code with labeled URLs and fields.
+
+A missing selector on one page did not discard the other result. The plan reported the failure, and no fixture tabs or task IDs were listed after cleanup. When cleanup cannot be verified, the tool reports a tracked task ID for targeted follow-up.
+
+```sh
+python3 examples/read_plan_smoke.py --rounds 12
+```
+
+## 0.2.1: one page, one field
+
 One job: open a fresh background page, read its `h1`, and finish without leaving that fixture tab open. Same local synthetic page, same browser and CLI, warmed up, 20 samples per method, rotating and reversing order. Apple M4 Pro, Ardia 0.2.50, Command Line plugin 0.7.0, Ardia Task 0.2.1. No model, account, or internet traffic in the timing.
 
 | Method | Median | p90 |

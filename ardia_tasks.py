@@ -1,4 +1,5 @@
 """Shared Ardia Task lifecycle for the CLI and MCP server."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
 import os
@@ -9,7 +10,7 @@ import subprocess
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():
@@ -131,3 +132,82 @@ def read_page(url, selector="main"):
             or not isinstance(rows[-1].get("result"), dict)):
             raise RuntimeError("Unexpected Ardia batch result. Check the Command Line plugin version.")
         return {"success": True, "data": rows[-1]["result"], "error": None}
+
+
+MAX_PAGES = 4
+MAX_FIELDS = 4
+MAX_TEXT = 1500
+
+def _short(value, limit, label):
+    if (not isinstance(value, str) or not value.strip() or len(value) > limit
+        or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+        raise ValueError(f"Invalid {label}; provide nonempty text up to {limit} characters.")
+    return value.strip()
+
+def _read_request(pages):
+    if not isinstance(pages, list) or not 1 <= len(pages) <= MAX_PAGES:
+        raise ValueError(f"Provide 1–{MAX_PAGES} pages.")
+    labels = set()
+    normalized = []
+    for page in pages:
+        if not isinstance(page, dict) or set(page) != {"label", "url", "fields"}:
+            raise ValueError("Each page needs label, url, and fields.")
+        label = _short(page["label"], 48, "page label")
+        url = _short(page["url"], 4096, "URL")
+        check_url(url)
+        fields = page["fields"]
+        if label in labels or not isinstance(fields, list) or not 1 <= len(fields) <= MAX_FIELDS:
+            raise ValueError(f"Use unique page labels and 1–{MAX_FIELDS} fields per page.")
+        labels.add(label)
+        selectors = {}
+        for field in fields:
+            if not isinstance(field, dict) or set(field) != {"name", "selector"}:
+                raise ValueError("Each field needs name and selector.")
+            name = _short(field["name"], 48, "field name")
+            selector = _short(field["selector"], 512, "CSS selector")
+            check_selector(selector)
+            if name in selectors:
+                raise ValueError("Use unique field names within each page.")
+            selectors[name] = selector
+        normalized.append((label, url, selectors))
+    return normalized
+
+def _execute_read(page):
+    label, url, selectors = page
+    task = reserve()
+    steps = [["open", url], *(["get", "text", s] for s in selectors.values()), ["close"]]
+    try:
+        rows = json.loads(call(task, "batch", "--bail", "--json",
+                               *(json.dumps(step) for step in steps)))
+        if (not isinstance(rows, list) or len(rows) != len(steps)
+            or any(not isinstance(r, dict) or r.get("success") is not True
+                   or r.get("command") != step or not isinstance(r.get("result"), dict)
+                   for r, step in zip(rows, steps))
+            or rows[0]["result"].get("background") is not True
+            or rows[-1]["result"].get("closed") is not True
+            or any(not isinstance(r["result"].get("text"), str) for r in rows[1:-1])):
+            raise RuntimeError("Unexpected Ardia batch result.")
+        tracked(task).unlink()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
+        # --bail stops before the final close if an earlier step fails.
+        try:
+            cleanup(task)
+        except RuntimeError:
+            return {"label": label, "ok": False, "error": "cleanup_unverified", "task": task}
+        return {"label": label, "ok": False, "error": "read_failed",
+                "hint": "Check the URL or selectors and that Ardia CLI control is available."}
+    values = {k: r["result"]["text"] for k, r in zip(selectors, rows[1:-1])}
+    return {"label": label, "ok": True,
+            "fields": {k: v[:MAX_TEXT] for k, v in values.items()},
+            "truncated_fields": [k for k, v in values.items() if len(v) > MAX_TEXT]}
+
+def read_plan(pages):
+    # Compile validated reads to one Ardia batch per page.
+    requests = _read_request(pages)    # Reject the entire invalid plan before opening tabs.
+    cli()                              # Surface missing installation without reserving tasks.
+    if len(requests) == 1:
+        results = [_execute_read(requests[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results = list(workers.map(_execute_read, requests))
+    return {"pages": results}

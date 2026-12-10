@@ -12,6 +12,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", help="Open a new task's background tab")
     s.add_argument("url")
+    sub.add_parser("plan", help="Run a read plan JSON from stdin")
     sub.add_parser("list", help="List IDs tracked by this tool, not your browser tabs")
     for name in ("snapshot", "read", "close"):
         s = sub.add_parser(name)
@@ -23,6 +24,11 @@ def main():
     a = p.parse_args()
     if a.cmd == "start":
         result = tasks.start(a.url)
+    elif a.cmd == "plan":
+        plan = json.loads(sys.stdin.read(100_001))
+        if not isinstance(plan, dict) or set(plan) != {"pages"}:
+            p.error("plan input must be a JSON object with pages")
+        result = tasks.read_plan(plan["pages"])
     elif a.cmd == "list":
         result = tasks.list_tasks()
     elif a.cmd == "snapshot":
