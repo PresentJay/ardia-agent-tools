@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""MCP protocol and live Ardia smoke test using a synthetic loopback page."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
+
+from demo import Handler
+
+SERVER = Path(__file__).resolve().parents[1] / "ardia_mcp.py"
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="ardia-mcp-smoke-") as state:
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                check(state, f"http://127.0.0.1:{server.server_port}")
+            finally:
+                server.shutdown()
+                thread.join()
+
+def check(state, origin):
+    env = dict(os.environ, XDG_STATE_HOME=state)
+    def request(i, method, params=None):
+        return {"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}}
+    def tool(i, name, **kwargs):
+        return request(i, "tools/call", {"name": name, "arguments": kwargs})
+    calls = [request(1, "initialize", {"protocolVersion": "2025-11-25"}),
+             {"jsonrpc": "2.0", "method": "notifications/initialized"},
+             request(2,"tools/list"),
+             tool(3,"ardia_read_page",url=origin+"/docs",selector="h1"),
+             tool(4,"ardia_tasks_list"),
+             tool(5,"ardia_read_page",url="file:///etc/passwd"),
+             tool(6,"ardia_read_page",url=origin+"/docs",selector="-unsafe"),
+             tool(7,"ardia_tasks_list"), request(8,"ping")]
+    p = subprocess.run([sys.executable, str(SERVER)], input="".join(json.dumps(x)+"\n" for x in calls),
+                       capture_output=True,text=True,check=True,env=env,timeout=90)
+    rows = {x["id"]: x["result"] for x in map(json.loads,p.stdout.splitlines())}
+    assert len(rows) == 8 and rows[1]["protocolVersion"] == "2025-11-25"
+    assert len(rows[2]["tools"]) == 6 and rows[8] == {}
+    assert "isError" not in rows[3] and "Install the CLI" in rows[3]["content"][0]["text"]
+    assert rows[5]["isError"] and rows[6]["isError"]
+    for i in (4,7):
+        assert json.loads(rows[i]["content"][0]["text"]) == {"tasks":[]}
+    print("PASS: MCP initialize, list, scoped read, rejected URLs/flags, no leftover tasks")
+
+if __name__ == "__main__":
+    main()

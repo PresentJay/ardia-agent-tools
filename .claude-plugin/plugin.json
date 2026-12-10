@@ -1,0 +1,12 @@
+{
+  "name": "ardia-task",
+  "version": "0.2.0",
+  "description": "Read approved sites in task-owned Ardia background tabs with Claude Code or Codex. No foreground takeover.",
+  "author": {
+    "name": "PresentJay"
+  },
+  "homepage": "https://github.com/PresentJay/ardia-task",
+  "repository": "https://github.com/PresentJay/ardia-task",
+  "license": "Apache-2.0",
+  "skills": "./skills/"
+}

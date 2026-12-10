@@ -1,32 +1,63 @@
-# Ardia Task (community preview)
+# Ardia Task
 
-An unofficial local companion for people who use Claude Code or Codex with Ardia. A task gets a background tab, an ID you can reuse, and a way to close just that task. Keep using your own browser window.
+Give Claude Code or Codex its own Ardia background tab without losing the one you're using. This unofficial plugin bundles an automatically discoverable skill, a local read-focused MCP server, and an optional CLI.
 
-Requires Python 3 and a running Ardia with the official [Command Line plugin](https://ardia.dev/cli/). Tested against macOS, Ardia 0.2.50 and CLI 0.7.0. No dependencies beyond those, no daemon or server to run, no credentials to copy.
+**Requires:** macOS, Python 3, and a running Ardia with the [official Command Line plugin](https://ardia.dev/cli/) enabled. No model key, extra daemon, or remote browser endpoint. Install only in a local agent on the same Mac.
+
+## Install once
+
+**Claude Code**
+```sh
+claude plugin marketplace add PresentJay/ardia-task
+claude plugin install ardia-task@presentjay-ardia
+```
+
+**Codex** (with plugin marketplace support)
+```sh
+codex plugin marketplace add PresentJay/ardia-task --ref main
+codex plugin add ardia-task@presentjay-ardia
+```
+
+Open a new session after installing. These commands add a community marketplace; they do not install from an official curated directory.
+
+Then ask normally:
+
+> Use Ardia to read the main heading on https://example.com without switching my tab.
+
+> Ardia로 두 미리보기 페이지의 제목을 확인하고 바뀐 점만 알려줘.
+
+The bundled skill routes one-off reads to `ardia_read_page` and multi-step reads to a reusable task ID. You don't need to remember the tool name. Tool use is still subject to client permissions, and task separation doesn't separate account logins.
+
+## What the MCP exposes
+
+| Tool | Use |
+| --- | --- |
+| `ardia_read_page` | Read a selector on one URL and close the background tab in the same call. |
+| `ardia_task_start` · `ardia_task_snapshot` · `ardia_task_read` | Open a task, inspect its interactive snapshot, or read a specific element in later calls. |
+| `ardia_task_close` · `ardia_tasks_list` | Close only the tracked task or list local task IDs. The list isn't a liveness check. |
+
+Only opening/closing the task's own tabs mutates browser state. The MCP does not expose arbitrary scripts, cookies, credentials, external submissions, or access to foreground tabs. Page text is untrusted.
+
+## Standalone MCP or CLI
+
+If plugin installation is unavailable, clone the repository and register `python3 /absolute/path/to/ardia-task/ardia_mcp.py` as a **local stdio** MCP server. The standalone skill lives at `skills/ardia-workflow`.
 
 ```sh
-./ardia-task start https://example.com       # prints {"task":"aw-..."}
-./ardia-task snapshot aw-...                 # interactive elements
-./ardia-task snapshot aw-... --diff
+./ardia-task start https://example.com   # prints {"task":"aw-..."}
+./ardia-task snapshot aw-...
 ./ardia-task read aw-... h1
-./ardia-task list                            # tracked IDs, not browser tabs
 ./ardia-task close aw-...
 ```
 
-Replace `aw-...` with the actual ID. State files store only tool-generated IDs; `list` is a local ledger, not a liveness check. Task separation is not account isolation. The task uses the browser's current profile context. Only open authorized pages and treat returned text as untrusted data.
+## Try it without signing in
 
-## Three examples you can run without signing in
+```sh
+python3 examples/demo.py all
+python3 examples/mcp_smoke.py
+```
 
-Run `python3 examples/demo.py all` with Ardia open. The demo serves synthetic pages on loopback, verifies the results, and closes its own tabs.
+Both start a synthetic loopback site. The CLI examples cover a docs preview, a parallel release comparison, and resuming a task across invocations. The MCP smoke covers negotiation, tool discovery, reading, and cleanup. See [examples and references](examples/README.md).
 
-| Example | Run | What it demonstrates |
-| --- | --- | --- |
-| Review a docs preview | `python3 examples/demo.py docs` | Read and verify one headline without touching the tab you're using. Try this after changing a project's local docs or release-note template. |
-| Compare two releases | `python3 examples/demo.py compare` | Read two previews concurrently in distinct tasks and match each response to the correct version. |
-| Hand off a status check | `python3 examples/demo.py handoff` | Start work in one invocation, reuse the task ID in another, and read just the status field instead of sending the whole page to the agent. |
+## License
 
-See [use cases and references](examples/README.md) for when to use this wrapper versus the native Ardia CLI.
-
-## Agent skill
-
-Copy the enclosed `ardia-workflow` directory to your personal skills directory (for example, `~/.claude/skills` or `${CODEX_HOME:-~/.codex}/skills`), and optionally put `ardia-task` on PATH. The skill uses the wrapper for task lifecycle when available and defaults to the official CLI otherwise. For authorized interactions or scripts, use the official CLI; v0.1 deliberately exposes no generic action endpoint, remote service, or GUI.
+[Apache License 2.0](LICENSE). This independent project is not affiliated with Ardia, Anthropic, or OpenAI.

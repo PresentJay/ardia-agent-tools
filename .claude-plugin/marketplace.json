@@ -1,0 +1,14 @@
+{
+  "name": "presentjay-ardia",
+  "owner": {
+    "name": "PresentJay"
+  },
+  "plugins": [
+    {
+      "name": "ardia-task",
+      "source": "./",
+      "description": "Read approved sites in task-owned Ardia background tabs with Claude Code or Codex. No foreground takeover."
+    }
+  ],
+  "description": "Unofficial local Ardia workflows for Claude Code."
+}
