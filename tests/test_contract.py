@@ -7,6 +7,8 @@ import unittest
 from unittest.mock import patch
 
 import ardia_mcp as mcp
+import ardia_checks as checks
+import ardia_preview as preview
 import ardia_tasks as tasks
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,12 +109,12 @@ class PackageContract(unittest.TestCase):
         for path in ("plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"):
             manifest = self.artifact(path)
             self.assertEqual((manifest["name"], manifest["version"], manifest["license"]),
-                             ("ardia-task", tasks.VERSION, "Apache-2.0"))
+                             ("ardia-agent-tools", tasks.VERSION, "Apache-2.0"))
         for path in ("mcp.json", ".mcp.json"):
-            server = self.artifact(path)["mcpServers"]["ardia-task"]
+            server = self.artifact(path)["mcpServers"]["ardia-agent-tools"]
             target = server["args"][0].split("}/", 1)[1]
             self.assertTrue((ROOT/target).is_file())
-        for path in ("skills/ardia-workflow/SKILL.md", "ardia_tasks.py", "docs/index.html",
+        for path in ("skills/ardia-agent-tools/SKILL.md", "ardia_tasks.py", "docs/index.html",
                      "docs/style.css", "docs/mark.svg"):
             self.assertTrue((ROOT/path).is_file())
 
@@ -120,4 +122,62 @@ class PackageContract(unittest.TestCase):
         response = mcp.response({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         self.assertEqual({t["name"] for t in response["result"]["tools"]},
                          {"ardia_read_page", "ardia_read_plan", "ardia_task_start", "ardia_task_snapshot",
-                          "ardia_task_read", "ardia_task_close", "ardia_tasks_list"})
+                          "ardia_task_read", "ardia_task_close", "ardia_tasks_list", "ardia_checks_list",
+                          "ardia_check_save", "ardia_check_run", "ardia_preview_inspect"})
+
+class CheckContract(unittest.TestCase):
+    def setUp(self):
+        scratch = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch}))
+
+    def test_baseline_change_partial_and_recovery(self):
+        pages = [fixture("a"), fixture("b")]
+        self.assertEqual(checks.save("release", pages)["status"], "saved")
+        self.assertEqual(checks.save("release", pages)["status"], "already_saved")
+        def row(label, heading):
+            return {"label": label, "ok": True, "fields": {"heading": heading, "status": "ready"},
+                    "truncated_fields": []}
+        old = [row("a", "One"), row("b", "Two")]
+        new = [row("a", "One"), row("b", "Three")]
+        gap = [{"label": "a", "ok": False, "error": "unexpected_location"}, row("b", "Three")]
+        with patch.object(tasks, "read_plan", side_effect=[{"pages": p} for p in (old, old, gap, new, new)]) as read:
+            self.assertEqual(checks.run("release")["status"], "baseline_created")
+            baseline = checks.path("release").read_bytes()
+            self.assertEqual(checks.run("release")["status"], "unchanged")
+            partial = checks.run("release")
+            self.assertEqual(partial["status"], "incomplete")
+            self.assertEqual(partial["unread"], {"a": {"error": "unexpected_location"}})
+            self.assertEqual(checks.path("release").read_bytes(), baseline)
+            self.assertEqual(checks.run("release")["changes"],
+                [{"page": "b", "field": "heading", "before": "Two", "after": "Three"}])
+            self.assertEqual(checks.run("release")["status"], "unchanged")
+            self.assertEqual(read.call_args.kwargs, {"verify_location": True})
+        self.assertEqual(checks.list_checks(), {"checks": ["release"]})
+
+    def test_rejects_path_flags_secrets_and_same_name_changes(self):
+        for name in ("../release", "-flag", "spaces here", "a"*49):
+            with self.assertRaises(ValueError):
+                checks.save(name, [fixture("a")])
+        page = fixture("a")
+        page["url"] += "?value=test"
+        with self.assertRaisesRegex(ValueError, "query strings"):
+            checks.save("safe", [page])
+        checks.save("safe", [fixture("a")])
+        with self.assertRaisesRegex(ValueError, "different sources"):
+            checks.save("safe", [fixture("b")])
+        with checks.locked("safe"), self.assertRaisesRegex(ValueError, "already running"):
+            checks.run("safe")
+
+    def test_redirect_rejected(self):
+        self.assertTrue(tasks.same_location("https://example.com/about", "https://example.com/about/"))
+        self.assertFalse(tasks.same_location("https://example.com/about", "https://example.com/login"))
+        self.assertFalse(tasks.same_location("https://example.com/about", "https://other.example/about"))
+        self.assertFalse(tasks.same_location("https://example.com/about", "https://example.com/about?login=1"))
+
+    def test_preview_rejects_invalid_dimensions_before_browser(self):
+        with patch.object(tasks, "call") as call:
+            with self.assertRaises(ValueError):
+                preview.inspect("https://example.com", width=319)
+            with self.assertRaises(ValueError):
+                mcp.run("ardia_preview_inspect", {"url": "https://example.com", "height": True})
+        call.assert_not_called()

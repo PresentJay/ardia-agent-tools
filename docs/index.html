@@ -7,23 +7,23 @@
   <meta name="description" content="Use Claude Code or Codex with Ardia without giving up the tab you're using. A local, open-source plugin for macOS.">
   <meta property="og:title" content="Ardia Agent Tools">
   <meta property="og:description" content="Arc-style browsing. Native Ardia CLI batches for your coding agent, without a script.">
-  <meta property="og:url" content="https://presentjay.github.io/ardia-task/">
+  <meta property="og:url" content="https://presentjay.github.io/ardia-agent-tools/">
   <meta property="og:type" content="website">
-  <link rel="canonical" href="https://presentjay.github.io/ardia-task/">
+  <link rel="canonical" href="https://presentjay.github.io/ardia-agent-tools/">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="shell top">
     <a class="brand" href="./"><img src="mark.svg" alt="" width="32" height="32">Ardia Agent Tools</a>
-    <nav aria-label="Main"><a href="#install">Install</a><a href="https://github.com/PresentJay/ardia-task">GitHub ↗</a></nav>
+    <nav aria-label="Main"><a href="#install">Install</a><a href="https://github.com/PresentJay/ardia-agent-tools">GitHub ↗</a></nav>
   </header>
   <main class="shell">
     <section class="hero" aria-labelledby="hero-title">
       <div>
         <p class="eyebrow"><i aria-hidden="true"></i> LOCAL BROWSER TOOLS / MACOS</p>
         <h1 id="hero-title">Arc-style browsing.<br>Agent-ready.</h1>
-        <p class="lead">Give Claude Code or Codex an Ardia tab of its own. Ardia Task builds the native CLI batches for common reads and comparisons. No second browser.</p>
+        <p class="lead">Compare pages, rerun a saved check, or inspect a preview from Claude Code or Codex. You keep your tab. Your agent uses its own.</p>
         <div class="actions"><a class="button primary" href="#install">Install the plugin <span aria-hidden="true">↓</span></a><a class="button secondary" href="#proof">See the batch demo <span aria-hidden="true">↓</span></a></div>
         <p class="subtle note">Unofficial · Apache 2.0 · No extra API key</p>
       </div>
@@ -42,8 +42,8 @@
     </section>
     <section class="quick" aria-label="At a glance">
       <div><strong>One install</strong><span>Skill + local MCP</span></div>
-      <div><strong>Separate task IDs</strong><span>Resume a read or close just that task</span></div>
-      <div><strong>One tool call</strong><span>Read multiple pages and fields, then clean up</span></div>
+      <div><strong>No second browser</strong><span>Keep your Ardia profile and your own tabs</span></div>
+      <div><strong>Three ready workflows</strong><span>Compare, check again, inspect a preview</span></div>
     </section>
     <section class="section" id="proof">
       <p class="eyebrow">01 / MEASURED</p>
@@ -53,47 +53,47 @@
           <source src="batch-demo.mp4" type="video/mp4">
           <a href="batch-demo.gif">View the animated comparison</a>
         </video>
-        <figcaption>Five-second illustration. Both approaches read the same fields; the plan runs page A and page B at the same time. <a href="read-plan.svg">Static infographic</a></figcaption>
+        <figcaption>Historical v0.3.0 illustration. Both approaches read the same fields; the plan runs page A and page B at the same time. <a href="read-plan.svg">Static infographic</a></figcaption>
       </figure>
       <figure class="proof-figure" aria-labelledby="proof-caption">
-        <figcaption id="proof-caption"><strong>Two pages, four fields</strong><span>Elapsed time · shorter is better</span></figcaption>
+        <figcaption id="proof-caption"><strong>Four public GitHub releases, eight fields</strong><span>Browser-tool time · shorter is better</span></figcaption>
         <ol class="proof-bars">
-          <li class="proof-featured"><span>Ardia Task plan</span><div class="proof-track" aria-hidden="true"><i style="--size:39%"></i></div><b>532 ms</b></li>
-          <li><span>Hand-written parallel batches</span><div class="proof-track" aria-hidden="true"><i style="--size:38.5%"></i></div><b>526 ms</b></li>
-          <li><span>Eight serial CLI commands</span><div class="proof-track" aria-hidden="true"><i style="--size:100%"></i></div><b>1,365 ms</b></li>
+          <li class="proof-featured"><span>Ardia Agent Tools 0.4.0</span><div class="proof-track" aria-hidden="true"><i style="--size:45%"></i></div><b>2.52 s</b></li>
+          <li><span>Hand-written parallel batches</span><div class="proof-track" aria-hidden="true"><i style="--size:45%"></i></div><b>2.52 s</b></li>
+          <li><span>Previous release (0.3.0)</span><div class="proof-track" aria-hidden="true"><i style="--size:100%"></i></div><b>5.64 s</b></li>
         </ol>
-        <div class="proof-note"><strong>Within 7 ms of hand-written batches.</strong><span>Local medians · 12 runs per method · no model time</span></div>
+        <div class="proof-note"><strong>Same result in all 18 runs. No test tabs left.</strong><span>Medians, six runs per method, same Mac · no model time</span></div>
       </figure>
-      <a class="text-link" href="https://github.com/PresentJay/ardia-task/blob/main/PERFORMANCE.md">See the method, failure test, and reproduction ↗</a>
+      <a class="text-link" href="https://github.com/PresentJay/ardia-agent-tools/blob/main/PERFORMANCE.md">See the method, failure test, and reproduction ↗</a>
     </section>
     <section class="section split" id="install">
       <div><p class="eyebrow">02 / SETUP</p><h2>Install once.<br>Ask normally.</h2><p class="subtle">Requires Python 3 and Ardia on the same Mac with its official <a href="https://ardia.dev/cli/">Command Line plugin</a> enabled. Start a new agent session after install.</p></div>
       <div class="blocks">
-        <div class="codebox"><h3>Claude Code</h3><pre><code>claude plugin marketplace add https://github.com/PresentJay/ardia-task.git
-claude plugin install ardia-task@presentjay-ardia</code></pre></div>
-        <div class="codebox"><h3>Codex</h3><pre><code>codex plugin marketplace add PresentJay/ardia-task --ref main
-codex plugin add ardia-task@presentjay-ardia</code></pre></div>
+        <div class="codebox"><h3>Claude Code</h3><pre><code>claude plugin marketplace add https://github.com/PresentJay/ardia-agent-tools.git
+claude plugin install ardia-agent-tools@presentjay-ardia</code></pre></div>
+        <div class="codebox"><h3>Codex</h3><pre><code>codex plugin marketplace add PresentJay/ardia-agent-tools --ref main
+codex plugin add ardia-agent-tools@presentjay-ardia</code></pre></div>
         <p class="subtle small">This is an independent GitHub marketplace, not an official directory listing.</p>
       </div>
     </section>
     <section class="section" id="examples">
       <p class="eyebrow">03 / EXAMPLES</p><h2>Start with a real task.</h2>
       <div class="cards">
-        <article><span>01</span><h3>Check a preview</h3><p>Read just the heading or status field on a local docs preview.</p></article>
-        <article><span>02</span><h3>Compare two releases</h3><p>Read two versions in separate tasks and match each result to the right page.</p></article>
-        <article><span>03</span><h3>Pick up where you left off</h3><p>Keep the task ID, resume the read later, then close only that task.</p></article>
+        <article><span>01 / COMPARE</span><h3>“Check these release notes.”</h3><p>Read several pages in parallel, with labeled results and separate errors.</p></article>
+        <article><span>02 / CHECK AGAIN</span><h3>“What changed since last time?”</h3><p>Rerun a saved check from a new session. A missing source never replaces the last good result.</p></article>
+        <article><span>03 / INSPECT</span><h3>“Is the menu visible at 390 px?”</h3><p>Check headings, visible controls and horizontal overflow in a hidden preview. No buttons are clicked.</p></article>
       </div>
-      <a class="text-link" href="https://github.com/PresentJay/ardia-task/tree/main/examples">Run the synthetic examples ↗</a>
+      <a class="text-link" href="https://github.com/PresentJay/ardia-agent-tools/tree/main/examples">Run the synthetic examples ↗</a>
     </section>
     <section class="section limits">
       <div><p class="eyebrow">04 / SCOPE</p><h2>Local by design.</h2></div>
-      <p class="subtle">The bundled MCP is read-focused. It doesn’t expose a remote listener, arbitrary scripts, or credential export. Task tabs share their browser profile’s login; a task ID is not a separate account.</p>
+      <p class="subtle">The bundled MCP is read-focused. It doesn’t expose a remote listener, arbitrary scripts, or credential export. Task tabs share their browser profile’s login. Saved non-sensitive checks run on demand and keep their baseline on your Mac.</p>
     </section>
     <section class="contribution">
       <div><p class="eyebrow">OPEN SOURCE</p><h2>Help make it better.</h2></div>
-      <div class="actions"><a class="button primary" href="https://github.com/PresentJay/ardia-task/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Find a first issue ↗</a><a class="button secondary" href="https://github.com/PresentJay/ardia-task/stargazers">Star on GitHub ↗</a></div>
+      <div class="actions"><a class="button primary" href="https://github.com/PresentJay/ardia-agent-tools/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Find a first issue ↗</a><a class="button secondary" href="https://github.com/PresentJay/ardia-agent-tools/stargazers">Star on GitHub ↗</a></div>
     </section>
   </main>
-  <footer class="shell foot"><span>Ardia Agent Tools · Independent project</span><a href="https://github.com/PresentJay/ardia-task/blob/main/LICENSE">Apache 2.0</a><a href="https://github.com/PresentJay/ardia-task/blob/main/CONTRIBUTING.md">Contributing</a></footer>
+  <footer class="shell foot"><span>Ardia Agent Tools · Independent project</span><a href="https://github.com/PresentJay/ardia-agent-tools/blob/main/LICENSE">Apache 2.0</a><a href="https://github.com/PresentJay/ardia-agent-tools/blob/main/CONTRIBUTING.md">Contributing</a></footer>
 </body>
 </html>

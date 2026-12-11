@@ -22,7 +22,7 @@ Medians include successful runs only. These are not end-to-end model, live site,
 To reproduce from this checkout, prepare a separate 0.3.0 checkout, then run:
 
 ```sh
-python3 examples/compare_dense_reads.py --baseline-dir /path/to/ardia-task-0.3.0 --rounds 8
+python3 examples/compare_dense_reads.py --baseline-dir /path/to/ardia-agent-tools-0.3.0 --rounds 8
 ```
 
 ## 0.3.0: two pages, four fields
@@ -33,7 +33,7 @@ Read the heading and release note on each of two independent localhost pages. Al
 | --- | ---: | ---: | ---: |
 | Eight separate, serial CLI commands | 8 | 1,364.7 ms | 1,379.7 ms |
 | Two hand-written native batches, run concurrently | 2 | 525.5 ms | 543.1 ms |
-| **One Ardia Task MCP plan**, runs two native batches | **2** | **532.3 ms** | **545.5 ms** |
+| **One Ardia Agent Tools MCP plan**, runs two native batches | **2** | **532.3 ms** | **545.5 ms** |
 
 The plan's median was about 61% below the serial workflow and 6.8 ms above the optimized native baseline. These are browser-operation timings from a running MCP client, not end-to-end agent or competitor speeds. A shell script can also launch both batches in one shell call; the plan replaces shell syntax and cleanup code with labeled URLs and fields.
 
@@ -72,3 +72,23 @@ In a separate fresh Codex CLI session with the local stdio MCP registered, askin
 ## Previous MCP release comparison
 
 Same local read shape, 15 alternating samples each: 0.2.0 (`2ade9bc`) had a 741.1 ms median and 757.0 ms p90. Version 0.2.1 had a 546.4 ms median and 576.7 ms p90. This is a 26.3% median reduction **relative to the old plugin**, not relative to Ardia itself. See [the contributor guide](CONTRIBUTING.md) for that separate test.
+
+## Ardia Agent Tools 0.4.0: test the workflows, not a speed leaderboard
+
+Apple Silicon M4 Pro, Ardia 0.2.50, official CLI 0.7.0. Four fixed GitHub release pages (FastAPI, Pydantic, HTTPX, Requests); equal selectors, two fields per page, two concurrent background tabs, one warmup per arm, six warmed rotated trials per arm. Page access/reading/cleanup measured; excludes model time. All 18 runs were exact and left no test tabs.
+
+| Browser-tool path | Correct | Median | p90 |
+| --- | ---: | ---: | ---: |
+| Hand-written parallel Ardia CLI batches | 6/6 | 2.521 s | 2.702 s |
+| Ardia Task 0.3.0 | 6/6 | 5.641 s | 5.825 s |
+| Ardia Agent Tools 0.4.0 | 6/6 | 2.522 s | 2.731 s |
+
+```sh
+git worktree add --detach /tmp/ardia-old-ref v0.3.0
+python3 examples/compare_public_releases.py --candidate-dir "$PWD" --baseline-dir /tmp/ardia-old-ref
+python3 examples/workflow_proof.py --repeats 6 --public
+```
+
+Six real-browser fixture rounds passed comparison, a saved baseline in a fresh process, unchanged, changed, login redirect, and recovery from the last good baseline. Across the rounds, 18 preview checks passed (narrow layout, deliberate horizontal overflow, and desktop control). Median saved check: 417 ms across 30 calls; preview inspection: 870 ms across 18 calls. The same harness also checked three public dbt-plan sources separately from those fixture outcomes. No original tab closed or gained focus, and no named test tab remained. The public pages can change; they are not a permanent test oracle.
+
+Freshly installed Codex (0.172.0, GPT-6.2 Astra) chose the installed tool from natural language for a GitHub/PyPI comparison (correct version `0.18.6`, 25.10 s end to end, 2 tool calls) and public 390 px preview inspection (18.93 s, 1 tool call). On-demand repeat used two tool calls, found its persisted check and returned “No changes” in a separate session when given approval for the saved-check tool in the temporary test profile; without approval the noninteractive run was blocked. Claude Code installation passed; an authenticated Claude Code run was not checked. These are task-level samples, not cross-browser speed claims.
