@@ -1,5 +1,30 @@
 # Ardia Task vs the official Ardia CLI
 
+## Reading dense pages: before/after
+
+Ardia Task's one-shot reads skip the CLI's automatic action-change reports using `--no-changes`.
+The explicit snapshot tool is unchanged. This addresses failures in parallel read plans on large pages.
+Paired synthetic loopback runs, 8 measured runs per arm per case after warmup, alternating execution order
+on the same Mac with Ardia CLI 0.7.0. Exact results include the expected labeled failure for the missing selector
+and correct results for the other pages. The harness checks for leftover fixture tabs and tracked tasks after each run.
+
+| Fixture | 0.3.0 exact | With fix exact | 0.3.0 median (ms) | With fix median (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Single read, light | 8/8 | 8/8 | 526.5 | 378.5 |
+| Single read, 180 cards | 8/8 | 8/8 | 641.3 | 432.7 |
+| Four-page plan, light | 8/8 | 8/8 | 1,272.3 | 1,035.6 |
+| Two-page plan, 180 cards/page | 0/8 | 8/8 | n/a | 516.9 |
+| Two-page plan, 360 cards/page + 150 ms server delay | 0/8 | 8/8 | n/a | 680.7 |
+| Three-page plan, one expected missing selector | 8/8 | 8/8 | 3,520.4 | 3,366.5 |
+
+Medians include successful runs only. These are not end-to-end model, live site, or competitor timings.
+
+To reproduce from this checkout, prepare a separate 0.3.0 checkout, then run:
+
+```sh
+python3 examples/compare_dense_reads.py --baseline-dir /path/to/ardia-task-0.3.0 --rounds 8
+```
+
 ## 0.3.0: two pages, four fields
 
 Read the heading and release note on each of two independent localhost pages. All three methods returned the same fields. Warmed and run in rotating order, 12 samples each. Apple M4 Pro, Ardia 0.2.50 / CLI 0.7.0. No model, login, or internet latency in the table.

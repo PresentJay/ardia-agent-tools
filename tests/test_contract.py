@@ -22,13 +22,14 @@ class TaskContract(unittest.TestCase):
             seen.append((task, args))
             if args[0] == "close":
                 return "{}"
-            steps = [json.loads(x) for x in args[3:]]
+            self.assertEqual(args[:4], ("--no-changes", "batch", "--bail", "--json"))
+            steps = [json.loads(x) for x in args[4:]]
             self.assertEqual(steps, [["open", "https://example.com"], ["get", "text", "h1"]])
             return json.dumps([{"command": steps[0], "success": True, "result": {"title": "not returned"}},
                                {"command": steps[1], "success": True, "result": {"text": "Fixture"}}])
         with patch.object(tasks, "call", side_effect=browser):
             self.assertEqual(tasks.read_page("https://example.com", "h1")["data"], {"text": "Fixture"})
-        self.assertEqual([args[0] for _, args in seen], ["batch", "close"])
+        self.assertEqual([args[0] for _, args in seen], ["--no-changes", "close"])
         self.assertEqual(seen[0][0], seen[1][0])
         self.assertEqual(tasks.list_tasks(), {"tasks": []})
 
@@ -53,7 +54,7 @@ def fixture(label):
             "fields": [{"name": "heading", "selector": "h1"}, {"name": "status", "selector": "#status"}]}
 
 def batch_fixture(args):
-    steps = [json.loads(v) for v in args[3:]]
+    steps = [json.loads(v) for v in args[4:]]
     values = [{"background": True}, {"text": "Preview"}, {"text": "Ready"}, {"closed": True}]
     return json.dumps([{"command": step, "success": True, "result": val}
                        for step, val in zip(steps, values)])
@@ -72,8 +73,8 @@ class PlanContract(unittest.TestCase):
         self.assertEqual(call.call_count, 2)
         self.assertEqual(len({c.args[0] for c in call.call_args_list}), 2)
         for c in call.call_args_list:
-            self.assertEqual(c.args[1:4], ("batch", "--bail", "--json"))
-            steps = [json.loads(v) for v in c.args[4:]]
+            self.assertEqual(c.args[1:5], ("--no-changes", "batch", "--bail", "--json"))
+            steps = [json.loads(v) for v in c.args[5:]]
             self.assertEqual(steps, [["open", "https://example.com"], ["get", "text", "h1"],
                                      ["get", "text", "#status"], ["close"]])
         self.assertEqual(tasks.list_tasks(), {"tasks": []})

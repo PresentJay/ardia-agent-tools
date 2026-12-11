@@ -124,8 +124,9 @@ def read_page(url, selector="main"):
     check_url(url)
     check_selector(selector)
     with temporary_task() as task:
+        # Read-only batches do not need automatic per-action DOM change reports.
         steps = [["open", url], ["get", "text", selector]]
-        rows = json.loads(call(task, "batch", "--bail", "--json", *(json.dumps(step) for step in steps)))
+        rows = json.loads(call(task, "--no-changes", "batch", "--bail", "--json", *(json.dumps(step) for step in steps)))
         if (not isinstance(rows, list) or len(rows) != 2
             or any(not isinstance(row, dict) or row.get("success") is not True
                    or row.get("command") != step for row, step in zip(rows, steps))
@@ -177,7 +178,7 @@ def _execute_read(page):
     task = reserve()
     steps = [["open", url], *(["get", "text", s] for s in selectors.values()), ["close"]]
     try:
-        rows = json.loads(call(task, "batch", "--bail", "--json",
+        rows = json.loads(call(task, "--no-changes", "batch", "--bail", "--json",
                                *(json.dumps(step) for step in steps)))
         if (not isinstance(rows, list) or len(rows) != len(steps)
             or any(not isinstance(r, dict) or r.get("success") is not True
