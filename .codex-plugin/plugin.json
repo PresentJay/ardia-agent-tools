@@ -1,12 +1,12 @@
 {
-  "name": "ardia-task",
-  "version": "0.3.0",
-  "description": "Read approved sites in task-owned Ardia background tabs with Claude Code or Codex. No foreground takeover.",
+  "name": "ardia-agent-tools",
+  "version": "0.4.0",
+  "description": "Compare pages, repeat saved checks, and inspect previews in Ardia background tabs for Claude Code and Codex.",
   "author": {
     "name": "PresentJay"
   },
-  "homepage": "https://github.com/PresentJay/ardia-task",
-  "repository": "https://github.com/PresentJay/ardia-task",
+  "homepage": "https://github.com/PresentJay/ardia-agent-tools",
+  "repository": "https://github.com/PresentJay/ardia-agent-tools",
   "license": "Apache-2.0",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",

@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import threading
 
-TOOL = Path(__file__).resolve().parents[1] / "ardia-task"
+TOOL = Path(__file__).resolve().parents[1] / "ardia-agent-tools"
 PAGES = {
     "/docs": "<h1>Install the CLI</h1><p>Run the local setup steps.</p>",
     "/old": "<h1>Release 1.0</h1><p>Initial export support.</p>",
@@ -77,7 +77,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=["docs", "compare", "handoff", "all"])
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="ardia-task-demo-") as state:
+    with tempfile.TemporaryDirectory(prefix="ardia-agent-tools-demo-") as state:
         call = partial(command, dict(os.environ, XDG_STATE_HOME=state))
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

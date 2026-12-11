@@ -10,7 +10,7 @@ import subprocess
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():
@@ -124,8 +124,9 @@ def read_page(url, selector="main"):
     check_url(url)
     check_selector(selector)
     with temporary_task() as task:
+        # Read-only batches do not need automatic per-action DOM change reports.
         steps = [["open", url], ["get", "text", selector]]
-        rows = json.loads(call(task, "batch", "--bail", "--json", *(json.dumps(step) for step in steps)))
+        rows = json.loads(call(task, "--no-changes", "batch", "--bail", "--json", *(json.dumps(step) for step in steps)))
         if (not isinstance(rows, list) or len(rows) != 2
             or any(not isinstance(row, dict) or row.get("success") is not True
                    or row.get("command") != step for row, step in zip(rows, steps))
@@ -172,12 +173,15 @@ def _read_request(pages):
         normalized.append((label, url, selectors))
     return normalized
 
-def _execute_read(page):
+def _execute_read(page, verify_location=False):
     label, url, selectors = page
     task = reserve()
-    steps = [["open", url], *(["get", "text", s] for s in selectors.values()), ["close"]]
+    steps = [["open", url], *(["get", "text", s] for s in selectors.values())]
+    if verify_location:
+        steps.append(["get", "url"])
+    steps.append(["close"])
     try:
-        rows = json.loads(call(task, "batch", "--bail", "--json",
+        rows = json.loads(call(task, "--no-changes", "batch", "--bail", "--json",
                                *(json.dumps(step) for step in steps)))
         if (not isinstance(rows, list) or len(rows) != len(steps)
             or any(not isinstance(r, dict) or r.get("success") is not True
@@ -185,7 +189,7 @@ def _execute_read(page):
                    for r, step in zip(rows, steps))
             or rows[0]["result"].get("background") is not True
             or rows[-1]["result"].get("closed") is not True
-            or any(not isinstance(r["result"].get("text"), str) for r in rows[1:-1])):
+            or any(not isinstance(r["result"].get("text"), str) for r in rows[1:1+len(selectors)])):
             raise RuntimeError("Unexpected Ardia batch result.")
         tracked(task).unlink()
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
@@ -196,18 +200,26 @@ def _execute_read(page):
             return {"label": label, "ok": False, "error": "cleanup_unverified", "task": task}
         return {"label": label, "ok": False, "error": "read_failed",
                 "hint": "Check the URL or selectors and that Ardia CLI control is available."}
-    values = {k: r["result"]["text"] for k, r in zip(selectors, rows[1:-1])}
+    if verify_location and not same_location(url, rows[-2]["result"].get("url")):
+        return {"label": label, "ok": False, "error": "unexpected_location"}
+    values = {k: r["result"]["text"] for k, r in zip(selectors, rows[1:])}
     return {"label": label, "ok": True,
             "fields": {k: v[:MAX_TEXT] for k, v in values.items()},
             "truncated_fields": [k for k, v in values.items() if len(v) > MAX_TEXT]}
 
-def read_plan(pages):
+def same_location(expected, observed):
+    if not isinstance(observed, str):
+        return False
+    a, b = urlsplit(expected), urlsplit(observed)
+    return (a.scheme, a.netloc.lower(), a.path.rstrip("/")) == (b.scheme, b.netloc.lower(), b.path.rstrip("/")) and not b.query
+
+def read_plan(pages, verify_location=False):
     # Compile validated reads to one Ardia batch per page.
     requests = _read_request(pages)    # Reject the entire invalid plan before opening tabs.
     cli()                              # Surface missing installation without reserving tasks.
     if len(requests) == 1:
-        results = [_execute_read(requests[0])]
+        results = [_execute_read(requests[0], verify_location)]
     else:
         with ThreadPoolExecutor(max_workers=2) as workers:
-            results = list(workers.map(_execute_read, requests))
+            results = list(workers.map(lambda page: _execute_read(page, verify_location), requests))
     return {"pages": results}
