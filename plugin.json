@@ -21,7 +21,7 @@
           "Read"
         ],
         "defaultPrompt": [
-          "Use Ardia to read the main section of https://example.com without taking over my window."
+          "Use Ardia to compare release information or inspect a preview without taking over my window."
         ]
       }
     }

@@ -84,7 +84,7 @@ Apple Silicon M4 Pro, Ardia 0.2.50, official CLI 0.7.0. Four fixed GitHub releas
 | Ardia Agent Tools 0.4.0 | 6/6 | 2.522 s | 2.731 s |
 
 ```sh
-git worktree add --detach /tmp/ardia-old-ref v0.3.0
+git worktree add --detach /tmp/ardia-old-ref aa711216a350b58d1d79ab81ec9673c79cef434d
 python3 examples/compare_public_releases.py --candidate-dir "$PWD" --baseline-dir /tmp/ardia-old-ref
 python3 examples/workflow_proof.py --repeats 6 --public
 ```
