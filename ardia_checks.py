@@ -86,6 +86,18 @@ def run(name):
             sources[label] = page["url"]
             if not row["ok"]:
                 unread[label] = {k: row[k] for k in ("error", "task") if k in row}
+                failure = unread[label]
+                if row["error"] in ("read_failed", "marker_mismatch"):
+                    if "required_marker" in page:
+                        failure["required_marker"] = page["required_marker"]
+                    if row["error"] == "read_failed":
+                        failure["fields"] = page["fields"]
+                        failure["hint"] = ("Inspect the saved marker first if present, then the field selectors. "
+                                           "A read failure does not identify which step failed. "
+                                           "Rerun the saved check after the cause changes.")
+                    else:
+                        failure["hint"] = ("Verify the page identity against the saved marker. "
+                                           "Rerun when the intended page is available.")
             elif row["truncated_fields"] or any(not v.strip() for v in row["fields"].values()):
                 unread[label] = {"error": "empty_or_truncated"}
             else:

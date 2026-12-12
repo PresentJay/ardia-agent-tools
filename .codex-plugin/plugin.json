@@ -1,6 +1,6 @@
 {
   "name": "ardia-agent-tools",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Compare pages, repeat saved checks, and inspect previews in Ardia background tabs for Claude Code and Codex.",
   "author": {
     "name": "PresentJay"

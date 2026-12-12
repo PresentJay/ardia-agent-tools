@@ -182,6 +182,22 @@ class CheckContract(unittest.TestCase):
             self.assertEqual(read.call_args.kwargs, {"verify_location": True})
         self.assertEqual(checks.list_checks(), {"checks": ["release"]})
 
+    def test_failure_guidance_respects_legacy_checks_and_unverified_cleanup(self):
+        page = fixture("release")
+        checks.save("release", [page])
+        state = checks.path("release").read_bytes()
+        task = "aw-1234567890abcdef"
+        def failure(error, **extra):
+            return {"pages": [dict(ok=False, error=error, **extra)]}
+        with patch.object(tasks, "read_plan", side_effect=[
+                failure("read_failed"), failure("cleanup_unverified", task=task)]):
+            failed = checks.run("release")["unread"]["release"]
+            self.assertEqual(failed["fields"], page["fields"])
+            self.assertNotIn("required_marker", failed)
+            self.assertEqual(checks.run("release")["unread"]["release"],
+                             {"error": "cleanup_unverified", "task": task})
+        self.assertEqual(checks.path("release").read_bytes(), state)
+
     def test_rejects_path_flags_secrets_and_same_name_changes(self):
         for name in ("../release", "-flag", "spaces here", "a"*49):
             with self.assertRaises(ValueError):
@@ -239,13 +255,19 @@ class CheckContract(unittest.TestCase):
         baseline = state.read_bytes()
         fields["h1"] = "Sign in"
         del fields["#release-marker"]
-        self.assertEqual(run()["status"], "incomplete")
+        missing = run()
+        self.assertEqual(missing["status"], "incomplete")
+        failure = missing["unread"]["release"]
+        self.assertEqual(failure["error"], "read_failed")
+        self.assertEqual(failure["fields"], page["fields"])
+        self.assertEqual(failure["required_marker"], page["required_marker"])
         self.assertEqual(state.read_bytes(), baseline)
         fields["#release-marker"] = "Account"
         for _ in range(2):
             result = run()
             self.assertEqual(result["status"], "incomplete")
             self.assertEqual(result["unread"]["release"]["error"], "marker_mismatch")
+            self.assertEqual(result["unread"]["release"]["required_marker"], page["required_marker"])
             self.assertEqual(result["changes"], [])
             self.assertEqual(state.read_bytes(), baseline)
         fields.update({"h1": "Beta", "#release-marker": "Release record"})
