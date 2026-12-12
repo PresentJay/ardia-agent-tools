@@ -11,3 +11,5 @@ The useful unit isn't a new browser command; it's a browser task with an ID and 
 - [Ardia's official CLI](https://ardia.dev/cli/) already provides background tabs, DevTools, and scripts. Use it for richer interactions; this project adds an opinionated task lifecycle and read-only entry points.
 - [ego(lite) Spaces](https://www.egolite.app/document/en/docs/space) illustrate reusing a task ID and keeping parallel results separate. Task IDs here are CLI sessions, not visual Spaces.
 - [Aside's developer guide](https://docs.aside.com/help/developers) distinguishes direct browser scripting from handing a job to a built-in agent. Ardia Task stays on the direct-control side.
+
+Run `python3 examples/workflow_proof.py --repeats 1` with a running Ardia and its CLI to exercise a same-URL missing marker and selective retry against synthetic localhost pages.

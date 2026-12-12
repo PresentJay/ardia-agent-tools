@@ -47,8 +47,14 @@ def write(file, data):
 
 
 def save(name, pages):
-    pages = [{"label": label, "url": url, "fields": [{"name": n, "selector": s} for n, s in fields.items()]}
-             for label, url, fields in tasks._read_request(pages)]
+    normalized = tasks._read_request(pages, allow_marker=True)
+    pages = []
+    for label, url, fields, marker in normalized:
+        page = {"label": label, "url": url,
+                "fields": [{"name": name, "selector": selector} for name, selector in fields.items()]}
+        if marker:
+            page["required_marker"] = marker
+        pages.append(page)
     for row in pages:
         url = urlsplit(row["url"])
         if url.query or url.fragment:

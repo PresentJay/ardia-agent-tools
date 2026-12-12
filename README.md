@@ -29,6 +29,14 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Check again.** “Save a public release check for this project.” In a fresh session: “Run my release check again and show only what changed.” An unreadable page is reported as unknown; the previous complete baseline stays intact. Your agent may ask before saving or advancing that local baseline.
 - **Inspect a preview.** “At 390 px, does the preview overflow? Are the menu and docs link visible?” Checks dimensions, headings and visible controls, not what happens when you click.
 
+## Release v0.5.0
+
+Saved checks now accept an optional page-specific marker. A one-off read plan
+returns a ready-to-run request for failed pages whose tabs were cleaned up.
+Existing v0.4.0 checks and baselines work without migration. To opt into a
+marker, save the guarded definition under a new name and run it once to
+create its first baseline.
+
 ## Install once
 
 1. In Ardia, enable **Settings → Plugins → Command Line**, approve control if prompted, and check `ardia --version`.
@@ -42,9 +50,11 @@ claude plugin install ardia-agent-tools@presentjay-ardia
 
 **Codex** (with plugin marketplace support)
 ```sh
-codex plugin marketplace add PresentJay/ardia-agent-tools --ref main
+codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.5.0
 codex plugin add ardia-agent-tools@presentjay-ardia
 ```
+
+The Codex command pins v0.5.0. The Claude Code command follows this repository's default branch. For an exact standalone checkout, use `git clone --branch v0.5.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below.
 
 Open a new local session after installing. If the trial prompt cannot connect, first confirm Ardia is open, `ardia --version` works, and the app has approved CLI control; then check the client's plugin/MCP status. These commands add a community marketplace; they do not install from an official curated directory.
 
@@ -102,3 +112,30 @@ See [the local performance comparison](PERFORMANCE.md). Start with [the contribu
 ### Upgrading from 0.3
 
 Remove the old `ardia-task` plugin, refresh or re-add the marketplace, and then install the new ID. Replace any standalone skill from this project; leave Ardia's official Command Line plugin in place. Saved checks run on demand and store source URLs, selectors and last complete field values locally (default: `~/.local/state/ardia-workflow/checks`). Only save non-sensitive fields. Use exact final URLs without query strings, redirects or signed links. Checks don't store cookies or raw snapshots. The viewport check uses a hidden desktop tab resized to the requested width, not a phone simulator.
+
+### Confirm page identity in saved checks
+
+When saving a check, each page may include a user-chosen marker, for example
+`"required_marker": {"selector": "#release-marker", "text": "Release record"}`.
+Choose a stable, non-sensitive element specific to the intended view. The check
+reads its text in the same background tab and compares it exactly after trimming
+outer whitespace. A missing, unreadable or mismatched marker makes the check
+incomplete and preserves its last complete baseline. The marker is separate
+from the four comparison fields. Older checks keep their original behavior.
+Use a new check name to add a marker to an existing definition.
+
+### Retry an incomplete one-off read plan
+
+If a page read fails and its tab was cleaned up, the result includes
+`retry_plan` with its original label, URL and requested fields. Keep the
+successful rows. Once the page is ready, pass that object to
+`ardia_read_plan`, or use the CLI with the saved first result:
+
+```sh
+jq -e '.retry_plan // empty' first-result.json > retry.json && ./ardia-agent-tools plan < retry.json
+```
+
+The second response contains only the pages read again. Report them as later
+observations. A `cleanup_unverified` row retains its tracked task ID for
+targeted cleanup and is excluded from the retry plan. Full success retains
+the original response shape. Saved checks still re-read the whole check.

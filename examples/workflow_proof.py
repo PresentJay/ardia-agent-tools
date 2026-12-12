@@ -55,11 +55,13 @@ def run(repeats, public):
             left = self.path in {"/left", "/login"}
             heading = ("Left" if left else VERSIONS[min(state["phase"], 2)])
             # Login reproduces identical selectors. URL verification must reject its text.
-            if self.path == "/login":
+            inline_login = self.path == "/left" and state["phase"] == 4
+            if self.path == "/login" or inline_login:
                 heading = "Sign in"
+            marker = "" if inline_login or self.path == "/login" else '<p id="release-marker">Release record</p>'
             nav = '<button aria-label="Menu">☰</button><a href="/guide">Guide</a>'
             w = 480 if self.path == "/wide" else 180
-            body = f'<!doctype html><meta name="viewport" content="width=device-width"><title>Preview</title><style>main{{width:{w}px}}</style><main><h1>{heading}</h1>{nav}<p id="status">Ready</p></main>'
+            body = f'<!doctype html><meta name="viewport" content="width=device-width"><title>Preview</title><style>main{{width:{w}px}}</style><main><h1>{heading}</h1>{nav}{marker}<p id="status">Ready</p></main>'
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -102,6 +104,20 @@ def run(repeats, public):
             state["phase"] = 2
             recovery = check("ardia_check_run", name=name)
             assert recovery["status"] == "changed" and recovery["changes"] == gap["changes"], recovery
+            guarded = [{**plan[0], "required_marker": {"selector": "#release-marker", "text": "Release record"}}]
+            guard_name = f"guard-{rep}"
+            assert check("ardia_check_save", name=guard_name, pages=guarded)["status"] == "saved"
+            assert check("ardia_check_run", name=guard_name)["status"] == "baseline_created"
+            state["phase"] = 4  # Login view at the original URL, with the same h1 and #status.
+            inline = check("ardia_check_run", name=guard_name)
+            assert inline["status"] == "incomplete" and "left" in inline["unread"], inline
+            left_marker = page("left", origin+"/left", marker="#release-marker")
+            partial = check("ardia_read_plan", pages=[plan[1], left_marker])
+            assert partial["pages"][0]["ok"] and partial["retry_plan"] == {"pages": [left_marker]}, partial
+            state["phase"] = 2
+            retried = check("ardia_read_plan", **partial["retry_plan"])
+            assert len(retried["pages"]) == 1 and retried["pages"][0]["fields"] == {"marker": "Release record"}, retried
+            assert check("ardia_check_run", name=guard_name)["status"] == "unchanged"
             for path, width, overflow in (("/right", 390, False), ("/wide", 390, True), ("/wide", 1280, False)):
                 qa = check("ardia_preview_inspect", url=origin+path, width=width)
                 assert qa["width"] == width and qa["horizontal_overflow"] == overflow and qa["headings"] == [VERSIONS[2]], qa

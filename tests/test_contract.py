@@ -92,6 +92,34 @@ class PlanContract(unittest.TestCase):
         self.assertEqual(row["error"], "cleanup_unverified")
         self.assertEqual(tasks.list_tasks(), {"tasks": [row["task"]]})
 
+    def test_retry_plan_only_reopens_cleaned_read_failures(self):
+        pages = [dict(fixture(k), url="https://example.com/" + k) for k in ("good", "later", "stuck")]
+        labels = []
+        def execute(page, verify_location):
+            label = page[0]
+            labels.append(label)
+            if label == "stuck":
+                return {"label": label, "ok": False, "error": "cleanup_unverified", "task": "aw-1234567890abcdef"}
+            if label == "later" and labels.count(label) == 1:
+                return {"label": label, "ok": False, "error": "read_failed"}
+            return {"label": label, "ok": True, "fields": {"heading": label}, "truncated_fields": []}
+        with patch.object(tasks, "_execute_read", side_effect=execute):
+            first = mcp.run("ardia_read_plan", {"pages": pages})
+            self.assertEqual(first["pages"][0]["fields"], {"heading": "good"})
+            self.assertEqual(first["retry_plan"], {"pages": [pages[1]]})
+            second = mcp.run("ardia_read_plan", first["retry_plan"])
+            self.assertEqual(second["pages"][0]["fields"], {"heading": "later"})
+            self.assertNotIn("retry_plan", second)
+            self.assertCountEqual(labels, ["good", "later", "stuck", "later"])
+
+    def test_retry_plan_preserves_order_and_saved_check_boundary(self):
+        pages = [fixture("one"), fixture("two")]
+        def fail(page, verify_location):
+            return {"label": page[0], "ok": False, "error": "read_failed"}
+        with patch.object(tasks, "_execute_read", side_effect=fail):
+            self.assertEqual(tasks.read_plan(pages)["retry_plan"], {"pages": pages})
+            self.assertNotIn("retry_plan", tasks.read_plan(pages, verify_location=True))
+
     def test_rejects_whole_plan_before_any_browser_call(self):
         bad = fixture("bad")
         bad["fields"][1]["selector"] = " --json"
@@ -167,6 +195,88 @@ class CheckContract(unittest.TestCase):
             checks.save("safe", [fixture("b")])
         with checks.locked("safe"), self.assertRaisesRegex(ValueError, "already running"):
             checks.run("safe")
+
+    def test_same_url_login_cannot_replace_guarded_baseline(self):
+        # Stub only the native CLI. Exercise MCP, batch construction, parsing and disk state.
+        url = "https://example.com/release"
+        page = {"label": "release", "url": url, "fields": [{"name": "title", "selector": "h1"}],
+                "required_marker": {"selector": "#release-marker", "text": "Release record"}}
+        fields = {"h1": "Sign in"}
+
+        def browser(task, *args, **kwargs):
+            if args[0] == "close":
+                return "{}"
+            rows = []
+            for arg in args[4:]:
+                step = json.loads(arg)
+                if step == ["open", url]:
+                    result = {"background": True}
+                elif step == ["get", "url"]:
+                    result = {"url": url}
+                elif step == ["close"]:
+                    result = {"closed": True}
+                else:
+                    self.assertEqual(step[:2], ["get", "text"])
+                    if step[2] not in fields:
+                        raise RuntimeError("selector missing")
+                    result = {"text": fields[step[2]]}
+                rows.append({"command": step, "success": True, "result": result})
+            return json.dumps(rows)
+
+        self.enterContext(patch.object(tasks, "cli", return_value="ardia"))
+        self.enterContext(patch.object(tasks, "call", side_effect=browser))
+        name = {"name": "release"}
+        mcp.run("ardia_check_save", {**name, "pages": [page]})
+        def run():
+            return mcp.run("ardia_check_run", name)
+
+        state = checks.path("release")
+        original = state.read_bytes()
+        self.assertEqual(run()["status"], "incomplete")
+        self.assertEqual(state.read_bytes(), original)
+        fields.update({"h1": "Alpha", "#release-marker": "  Release record "})
+        self.assertEqual(run()["observed"], {"release": {"title": "Alpha"}})
+        baseline = state.read_bytes()
+        fields["h1"] = "Sign in"
+        del fields["#release-marker"]
+        self.assertEqual(run()["status"], "incomplete")
+        self.assertEqual(state.read_bytes(), baseline)
+        fields["#release-marker"] = "Account"
+        for _ in range(2):
+            result = run()
+            self.assertEqual(result["status"], "incomplete")
+            self.assertEqual(result["unread"]["release"]["error"], "marker_mismatch")
+            self.assertEqual(result["changes"], [])
+            self.assertEqual(state.read_bytes(), baseline)
+        fields.update({"h1": "Beta", "#release-marker": "Release record"})
+        self.assertEqual(run()["changes"], [{"page": "release", "field": "title",
+                                             "before": "Alpha", "after": "Beta"}])
+        self.assertEqual(run()["status"], "unchanged")
+        self.assertEqual(tasks.list_tasks(), {"tasks": []})
+
+    def test_existing_v040_record_and_marker_validation(self):
+        page = fixture("a")
+        fields = {"heading": "Old title", "status": "ready"}
+        record = {"pages": [page], "baseline": {"a": fields}}
+        state = checks.path("legacy")
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps(record))
+        original = state.read_bytes()
+        self.assertEqual(checks.save("legacy", [page])["status"], "already_saved")
+        row = {"ok": True, "fields": fields, "truncated_fields": []}
+        with patch.object(tasks, "read_plan", return_value={"pages": [row]}):
+            self.assertEqual(checks.run("legacy")["status"], "unchanged")
+        guarded = {**page, "required_marker": {"selector": "#release-marker", "text": "Release record"}}
+        with self.assertRaisesRegex(ValueError, "different sources"):
+            checks.save("legacy", [guarded])
+        self.assertEqual(state.read_bytes(), original)
+        for invalid in (None, {}, {"selector": " --flag", "text": "x"},
+                        {"selector": "main", "text": ""}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                checks.save("bad", [{**page, "required_marker": invalid}])
+        with self.assertRaises(ValueError):
+            tasks.read_plan([guarded])
+        self.assertFalse(checks.path("bad").exists())
 
     def test_redirect_rejected(self):
         self.assertTrue(tasks.same_location("https://example.com/about", "https://example.com/about/"))

@@ -10,7 +10,7 @@ import subprocess
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():
@@ -145,12 +145,21 @@ def _short(value, limit, label):
         raise ValueError(f"Invalid {label}; provide nonempty text up to {limit} characters.")
     return value.strip()
 
-def _read_request(pages):
+def _read_request(pages, allow_marker=False):
     if not isinstance(pages, list) or not 1 <= len(pages) <= MAX_PAGES:
         raise ValueError(f"Provide 1–{MAX_PAGES} pages.")
     labels = set()
     normalized = []
     for page in pages:
+        marker = None
+        if allow_marker and isinstance(page, dict) and "required_marker" in page:
+            page = page.copy()
+            spec = page.pop("required_marker")
+            if not isinstance(spec, dict) or set(spec) != {"selector", "text"}:
+                raise ValueError("required_marker needs a selector and expected text.")
+            selector = _short(spec["selector"], 512, "marker CSS selector")
+            check_selector(selector)
+            marker = {"selector": selector, "text": _short(spec["text"], MAX_TEXT, "marker text")}
         if not isinstance(page, dict) or set(page) != {"label", "url", "fields"}:
             raise ValueError("Each page needs label, url, and fields.")
         label = _short(page["label"], 48, "page label")
@@ -170,13 +179,15 @@ def _read_request(pages):
             if name in selectors:
                 raise ValueError("Use unique field names within each page.")
             selectors[name] = selector
-        normalized.append((label, url, selectors))
+        normalized.append((label, url, selectors, marker))
     return normalized
 
 def _execute_read(page, verify_location=False):
-    label, url, selectors = page
+    label, url, selectors, marker = page
     task = reserve()
     steps = [["open", url], *(["get", "text", s] for s in selectors.values())]
+    if marker:
+        steps.append(["get", "text", marker["selector"]])
     if verify_location:
         steps.append(["get", "url"])
     steps.append(["close"])
@@ -202,6 +213,10 @@ def _execute_read(page, verify_location=False):
                 "hint": "Check the URL or selectors and that Ardia CLI control is available."}
     if verify_location and not same_location(url, rows[-2]["result"].get("url")):
         return {"label": label, "ok": False, "error": "unexpected_location"}
+    if marker:
+        observed = rows[1 + len(selectors)]["result"].get("text")
+        if not isinstance(observed, str) or observed.strip() != marker["text"]:
+            return {"label": label, "ok": False, "error": "marker_mismatch"}
     values = {k: r["result"]["text"] for k, r in zip(selectors, rows[1:])}
     return {"label": label, "ok": True,
             "fields": {k: v[:MAX_TEXT] for k, v in values.items()},
@@ -215,11 +230,17 @@ def same_location(expected, observed):
 
 def read_plan(pages, verify_location=False):
     # Compile validated reads to one Ardia batch per page.
-    requests = _read_request(pages)    # Reject the entire invalid plan before opening tabs.
+    requests = _read_request(pages, allow_marker=verify_location)    # Reject the entire invalid plan before opening tabs.
     cli()                              # Surface missing installation without reserving tasks.
     if len(requests) == 1:
         results = [_execute_read(requests[0], verify_location)]
     else:
         with ThreadPoolExecutor(max_workers=2) as workers:
             results = list(workers.map(lambda page: _execute_read(page, verify_location), requests))
-    return {"pages": results}
+    response = {"pages": results}
+    # Saved checks must re-read all sources before advancing their baseline.
+    if not verify_location:
+        retry_pages = [page for page, row in zip(pages, results) if row.get("error") == "read_failed"]
+        if retry_pages:
+            response["retry_plan"] = {"pages": retry_pages}
+    return response
