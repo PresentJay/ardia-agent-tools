@@ -10,7 +10,7 @@ import subprocess
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():

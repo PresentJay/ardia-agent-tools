@@ -193,6 +193,8 @@ class CheckContract(unittest.TestCase):
                 failure("read_failed"), failure("cleanup_unverified", task=task)]):
             failed = checks.run("release")["unread"]["release"]
             self.assertEqual(failed["fields"], page["fields"])
+            self.assertIn("under a new name", failed["hint"])
+            self.assertIn("own first complete baseline", failed["hint"])
             self.assertNotIn("required_marker", failed)
             self.assertEqual(checks.run("release")["unread"]["release"],
                              {"error": "cleanup_unverified", "task": task})

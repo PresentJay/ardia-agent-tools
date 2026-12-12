@@ -94,7 +94,9 @@ def run(name):
                         failure["fields"] = page["fields"]
                         failure["hint"] = ("Inspect the saved marker first if present, then the field selectors. "
                                            "A read failure does not identify which step failed. "
-                                           "Rerun the saved check after the cause changes.")
+                                           "If a selector changes, save the revised definition under a new name with permission. "
+                                           "Run that new check to create its own first complete baseline. "
+                                           "Keep the original name and baseline.")
                     else:
                         failure["hint"] = ("Verify the page identity against the saved marker. "
                                            "Rerun when the intended page is available.")

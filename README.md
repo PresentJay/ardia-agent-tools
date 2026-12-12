@@ -29,7 +29,13 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Check again.** “Save a public release check for this project.” In a fresh session: “Run my release check again and show only what changed.” An unreadable page is reported as unknown; the previous complete baseline stays intact. Your agent may ask before saving or advancing that local baseline.
 - **Inspect a preview.** “At 390 px, does the preview overflow? Are the menu and docs link visible?” Checks dimensions, headings and visible controls, not what happens when you click.
 
-## Release v0.5.1
+## Release v0.5.2
+
+To move a field to a new selector, save the revised check under a new name
+and run it to establish its own first complete baseline. The original check
+and its baseline stay available.
+
+### Earlier in v0.5.1
 
 When a saved check reports a read failure, the result includes the saved
 field selectors and any required page marker. The agent can inspect the
@@ -58,11 +64,11 @@ claude plugin install ardia-agent-tools@presentjay-ardia
 
 **Codex** (with plugin marketplace support)
 ```sh
-codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.5.1
+codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.5.2
 codex plugin add ardia-agent-tools@presentjay-ardia
 ```
 
-The Codex command pins v0.5.1. The Claude Code command follows this repository's default branch. For an exact standalone checkout, use `git clone --branch v0.5.1 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below.
+The Codex command pins v0.5.2. The Claude Code command follows this repository's default branch. For an exact standalone checkout, use `git clone --branch v0.5.2 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below.
 
 Open a new local session after installing. If the trial prompt cannot connect, first confirm Ardia is open, `ardia --version` works, and the app has approved CLI control; then check the client's plugin/MCP status. These commands add a community marketplace; they do not install from an official curated directory.
 
