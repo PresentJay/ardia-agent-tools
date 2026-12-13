@@ -9,12 +9,28 @@ import ardia_tasks as tasks
 import ardia_checks as checks
 import ardia_preview as preview
 
+MAX_PLAN_INPUT = 100_000
+
+
+def read_plan_input():
+    raw = sys.stdin.read(MAX_PLAN_INPUT + 1)
+    if len(raw) > MAX_PLAN_INPUT:
+        raise ValueError(f"Plan JSON must fit within {MAX_PLAN_INPUT:,} characters.")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Invalid plan JSON at line {error.lineno}, column {error.colno}.") from None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--version", action="version", version=f"%(prog)s {tasks.VERSION}")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", help="Open a new task's background tab")
     s.add_argument("url")
-    sub.add_parser("plan", help="Run a read plan JSON from stdin")
+    plan_cli = sub.add_parser("plan", help="Read multiple pages with JSON stdin or repeated --page",
+                              allow_abbrev=False)
+    tasks.add_plan_page_option(plan_cli)
     save = sub.add_parser("check-save", help="Save a named read-only check from JSON stdin")
     save.add_argument("name")
     run = sub.add_parser("check-run", help="Run a saved check and report changes")
@@ -36,7 +52,8 @@ def main():
     if a.cmd == "start":
         result = tasks.start(a.url)
     elif a.cmd in ("plan", "check-save"):
-        plan = json.loads(sys.stdin.read(100_001))
+        pages = a.page if a.cmd == "plan" else None
+        plan = tasks.plan_from_page_args(pages) if pages else read_plan_input()
         if not isinstance(plan, dict) or set(plan) != {"pages"}:
             p.error("plan input must be a JSON object with pages")
         result = tasks.read_plan(plan["pages"]) if a.cmd == "plan" else checks.save(a.name, plan["pages"])

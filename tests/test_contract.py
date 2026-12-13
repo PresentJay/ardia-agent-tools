@@ -1,7 +1,9 @@
 """Offline contract checks. No Network, Ardia, or account required."""
+import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -81,6 +83,25 @@ class PlanContract(unittest.TestCase):
                                      ["get", "text", "#status"], ["close"]])
         self.assertEqual(tasks.list_tasks(), {"tasks": []})
 
+    def test_compact_plan_uses_the_same_page_and_field_validation(self):
+        parser = argparse.ArgumentParser(allow_abbrev=False)
+        tasks.add_plan_page_option(parser)
+        argv = ["--page", "old", "https://example.com?a=b", "heading=main h1",
+                "--page", "new", "https://example.com/new", "status=p[id=status]"]
+        groups = parser.parse_args(argv).page
+        pages = tasks.plan_from_page_args(groups)["pages"]
+        self.assertEqual(tasks._read_request(pages), [
+            ("old", "https://example.com?a=b", {"heading": "main h1"}, None),
+            ("new", "https://example.com/new", {"status": "p[id=status]"}, None),
+        ])
+        for invalid in (["old", "https://example.com"], ["old", "https://example.com", "heading"]):
+            with self.assertRaises(ValueError):
+                tasks.plan_from_page_args([invalid])
+        with patch.object(tasks, "call") as call:
+            with self.assertRaises(ValueError):
+                tasks.read_plan(tasks.plan_from_page_args([groups[0], groups[0]])["pages"])
+            call.assert_not_called()
+
     def test_failure_attempts_close_and_preserves_task_on_second_failure(self):
         with patch.object(tasks, "call", side_effect=[RuntimeError("missing"), "{}"]) as call:
             row = tasks.read_plan([fixture("bad")])["pages"][0]
@@ -145,6 +166,19 @@ class PackageContract(unittest.TestCase):
         for path in ("skills/ardia-agent-tools/SKILL.md", "ardia_tasks.py", "docs/index.html",
                      "docs/style.css", "docs/mark.svg"):
             self.assertTrue((ROOT/path).is_file())
+
+    def test_cli_version_and_invalid_plan_input(self):
+        cli = [str(ROOT / "ardia-agent-tools")]
+        result = subprocess.run([*cli, "--version"], capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.strip(), f"ardia-agent-tools {tasks.VERSION}")
+        for command in (["plan"], ["check-save", "release-watch"]):
+            for text, message in (("{", "Invalid plan JSON at line 1, column 2."),
+                                  ('{"pages":[]}' + " " * 100_000, "Plan JSON must fit within")):
+                with self.subTest(command=command, message=message):
+                    result = subprocess.run([*cli, *command], input=text, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(message, result.stderr)
 
     def test_tools_list_is_read_focused(self):
         response = mcp.response({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})

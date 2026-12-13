@@ -1,5 +1,37 @@
 # Ardia Task vs the official Ardia CLI
 
+## Agent startup and saved-check experiments
+
+December 2026 measurements from one Mac on synthetic loopback pages, with Ardia 0.2.50, CLI 0.7.0 and Codex 0.177.1. The model trials used `gpt-6.2-astra`, low reasoning effort and a 90-second limit. Each comparison below has four paired cases. Values are seconds, with median and observed range. Four trials per arm give little information about tail latency. All measured trials in the table matched the expected fields or check status and left no tracked fixture tasks.
+
+| Comparison | Measured interval | Before | After |
+| --- | --- | ---: | ---: |
+| CLI skill lookup → short first instruction plus `plan --page` | Fresh Codex invocation to first Ardia CLI child launch | 10.000 (9.796–10.613) | 7.543 (7.285–7.655) |
+| Same CLI comparison | Fresh invocation to first document request | 10.216 (10.010–10.942) | 7.759 (7.490–7.856) |
+| Same CLI comparison | Fresh invocation to verified answer | 15.098 (14.049–15.348) | 12.105 (11.241–14.031) |
+| Fresh Codex app server and thread → next turn in the same process and thread | Request start to first Ardia CLI child launch | 5.860 (5.791–6.495) | 3.827 (3.418–4.552) |
+| Same app-server comparison | Request start to verified answer | 9.603 (9.251–10.002) | 7.665 (7.262–8.227) |
+| Reused Codex session → direct `check-run` on an already registered check | Request start to verified saved-check result | 6.482 (4.095–7.598) | 0.728 (0.718–0.773) |
+
+The fresh CLI pairs alternated order and shared the same prompt and fixture within each pair. `--page` and the first instruction changed together. The measured median of paired first-launch savings was 2.624 s. Skill lookups went from one to zero, tool calls from two to one, and model generation requests from three to two per trial. Median input tokens fell from 46,965 to 30,867 (uncached 6,005 to 4,380); output fell from 278 to 192. Common tool discovery cost 0.945 s outside the table. Each fresh process's startup is included. The benchmark grades the answer, actual navigation and owned tab cleanup. These trials cannot isolate the effect of argument syntax or predict model or network costs elsewhere.
+
+In the app-server read pairs the new process is timed from launch and the reused process from just before sending the next turn. Both generate twice per read. The reused process took 9.850 s to produce its first verified answer and kept a median 123 MiB root RSS between reads. Median uncached input fell from 3,944 to 861 tokens; median total input rose from 27,496 to 29,533. Process, thread, connection and cache effects were measured together. The plugin does not enable this harness on install.
+
+The saved-check pairs exercise unchanged, changed, redirect, and recovery states. Registration and the first complete baseline are outside the repeated timings. The direct path retains the browser work and baseline behavior of `check-run`, with zero model calls or tokens. The reused model path generated twice per repeated check, with median uncached input of 487 tokens and 123 output tokens. The result applies to a check already defined by name. It does not estimate the time to interpret a new natural-language task or compare competing browsers.
+
+Reproduce on a Mac with the official Ardia CLI connected. Use a new output path for each run. The first two commands need no model or credentials. The last two explicitly opt into model calls and temporary full local process access. Use a disposable development environment for model trials. Timing and usage can vary by version, configuration and provider load.
+
+```sh
+out=$(mktemp -d)
+python3 examples/agent_transport_benchmark.py --output "$out/fixed" --fixed-rounds 1 --compact-cli-plan
+python3 examples/agent_reuse_benchmark.py "$out/direct" --direct-only
+python3 examples/agent_transport_benchmark.py --output "$out/cli-pairs" --fixed-rounds 0 \
+  --model-rounds 4 --compare-cli-guidance --model-diagnostics --timeout 90
+python3 examples/agent_reuse_benchmark.py "$out/reuse" --with-model
+```
+
+See [the experiment guide](examples/README.md) for output and controls. The runs above were distinct experiments and their durations cannot be added together.
+
 ## Reading dense pages: before/after
 
 Ardia Task's one-shot reads skip the CLI's automatic action-change reports using `--no-changes`.
