@@ -13,3 +13,48 @@ The useful unit isn't a new browser command; it's a browser task with an ID and 
 - [Aside's developer guide](https://docs.aside.com/help/developers) distinguishes direct browser scripting from handing a job to a built-in agent. Ardia Task stays on the direct-control side.
 
 Run `python3 examples/workflow_proof.py --repeats 1` with a running Ardia and its CLI to exercise a same-URL missing marker and selective retry against synthetic localhost pages.
+
+## Compare browser paths with and without Codex
+
+Run on macOS with Ardia and the official CLI already connected. The fixed benchmark never starts a model.
+
+```sh
+python3 examples/agent_benchmark.py --direct-rounds 10 --output /tmp/ardia-fixed-run
+python3 examples/read_plan_smoke.py --rounds 12  # fixed two-page latency with an already initialized MCP server
+```
+
+The fixed jobs read two fields on each of 1, 2, or 4 independent pages. The paths are separate serial CLI commands, handwritten parallel native batches, one MCP plan, and independent requests queued on one stdio MCP connection. A warmup per path and size precedes the rotating measured order. Fixed job time includes subprocess startup, response grading, and the MCP task-ledger check. Independent request times start when the initialized client submits all requests and end at each response.
+
+Opt in to real model calls with `--agents`. Supply your installed official CLI skill and a new output directory. This runs one single-read warmup per arm followed by fresh Codex sessions for a single read, two-source comparison, and five saved-check stages per round. The arms share the same prompt, fixture state, Codex model and reasoning setting. Each arm keeps its own saved-check state across stages. `--timeout` applies equally to each invocation, including failed attempts. Use a separate output directory for a pilot.
+
+```sh
+python3 examples/agent_benchmark.py --agents --direct-rounds 0 --rounds 2 --timeout 90 \
+  --model gpt-6.2-astra --effort low --official-skill "$HOME/.agents/skills/ardia/SKILL.md" \
+  --output /tmp/ardia-codex-run
+```
+
+If the installed Ardia CLI cannot reach the app from the workspace sandbox, `--sandbox danger-full-access` applies the same temporary process setting to all arms. Use it for this synthetic run only when you trust the local CLI and tool configuration. To measure saved checks with both operations preapproved in the temporary state directory, pass `--approve-synthetic-checks`. The flag changes only this invocation and is recorded in the manifest. An already connected ego lite can be added with `--ego-cli PATH --ego-skill PATH`. Use `ego-browser skill` to obtain the guide for the installed version. The harness uses task-space inventory for ego and Ardia window/tab inventory for Ardia. It closes only newly created Ardia tabs matching its fixture origin and stops additional trials if owned cleanup cannot be confirmed. Ego space counts cover inventory changes after each request. They do not show which window was focused during the request.
+
+`trials.jsonl` contains allowlisted tool labels, exact-answer verdicts, attempt durations, tool errors, token counters, resource samples and browser checks. It omits raw transcripts, page text, URLs, commands and process identifiers. `manifest.json` records settings and source hashes. Recompute `summary.json` from the rows with `--summarize /tmp/ardia-codex-run/trials.jsonl`. `null` marks unobserved data or a percentile withheld for fewer than 10 samples. Successful latency and latency across all attempts are both available. Timing for answer verification excludes the subsequent tab inventory and emergency cleanup. Counts of extra page visits and failed tool calls can reveal retries, but also include repeated reads that were part of the chosen workflow.
+
+CPU and peak RSS are observed separately for the invocation process tree and the shared browser application and helpers. The browser baseline is the last sample before the job. The invocation baseline has no processes from the invocation. Browser counters can include unrelated activity, shared memory may be counted in multiple RSS values, and 200 ms sampling can miss short-lived processes and intermediate peaks. The waited CPU counter comes from `/usr/bin/time -p`. Codex's JSONL exposes completed conversation turns and reported token counters, with no separate count for provider inference turns. Navigation headers, unpredictable answers and tool-event categories together catch common HTTP or source shortcuts. This is an audit for cooperative trial prompts.
+
+## Pass a read plan in one short CLI call
+
+Use the local executable with one `--page LABEL URL NAME=SELECTOR ...` group per page. Quote each URL and field argument according to your shell. The usual plan validation, result, retry plan and background tab cleanup also apply to this form.
+
+```sh
+./ardia-agent-tools plan \
+  --page old 'http://127.0.0.1:8000/old' 'heading=main h1' \
+  --page new 'http://127.0.0.1:8000/new' 'heading=main h1' 'note=#note'
+```
+
+An agent host can describe this syntax in its session instructions so a natural-language request can go straight to a batch call. For a host with the MCP server already registered, the equivalent instruction is to call `ardia_read_plan` once with the requested pages and CSS text selectors, then answer using the returned fields.
+
+In `agent_transport_benchmark.py`, `--compact-cli-plan` and `--direct-mcp-plan` opt into these recipes for their respective arms. `--model-diagnostics` adds allowlisted startup, transport, completion and token metadata to the JSONL and uses local monotonic reception times. The baseline skill and JSON-stdin invocation remain available with the default flags.
+
+## Reproduce the startup and repeat-check experiments
+
+The paired transport and reuse scripts use generated two-page loopback fixtures and a separate local state directory for each run. They verify the fixture response, actual visits, and their own background tab cleanup. The transport harness defaults to fixed CLI and MCP calls. `--model-rounds 4 --fixed-rounds 0 --compare-cli-guidance --model-diagnostics` switches to four alternating pairs of fresh CLI sessions, comparing the CLI skill lookup with the short first instruction. The compact path checks that the model actually used `--page`. The harness projects output to timing, routes, status, counters, fixture labels and hashes, and stops further trials on observed Codex HTTP 429. Use `--summarize PATH/trials.jsonl` to regenerate paired transport aggregates.
+
+The reuse experiment requires an explicit mode. `--with-model` compares fresh app-server processes with a reused process and thread, including a seed turn. `--direct-only` runs the four named-check scenarios without launching Codex. See [measurements and commands](../PERFORMANCE.md#agent-startup-and-saved-check-experiments). The app server, transport proxies, single-tool MCP variant, fixture skill, and optional reference adapters are research tools under `examples/`. The installed skill and MCP catalog come from the main package. Use Python 3.10 or later for these experiment scripts, and use a disposable development environment for model runs with full local process access. Keep run directories local.

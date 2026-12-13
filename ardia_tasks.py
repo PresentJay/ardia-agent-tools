@@ -10,7 +10,7 @@ import subprocess
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():
@@ -138,6 +138,24 @@ def read_page(url, selector="main"):
 MAX_PAGES = 4
 MAX_FIELDS = 4
 MAX_TEXT = 1500
+
+def add_plan_page_option(parser):
+    parser.add_argument("--page", action="append", nargs="+", metavar="ARG",
+                        help="LABEL URL NAME=SELECTOR [NAME=SELECTOR ...]; repeat for each page")
+
+def plan_from_page_args(groups):
+    pages = []
+    for group in groups:
+        if len(group) < 3:
+            raise ValueError("Each --page needs LABEL URL and one or more NAME=SELECTOR fields.")
+        label, url, *fields = group
+        pairs = [field.partition("=") for field in fields]
+        if any(not equals for _, equals, _ in pairs):
+            raise ValueError("Use NAME=SELECTOR for each field.")
+        pages.append({"label": label, "url": url, "fields": [
+            {"name": name, "selector": selector} for name, _, selector in pairs
+        ]})
+    return {"pages": pages}
 
 def _short(value, limit, label):
     if (not isinstance(value, str) or not value.strip() or len(value) > limit

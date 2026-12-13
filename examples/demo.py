@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic, offline smoke cases for Ardia Task."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +15,7 @@ TOOL = Path(__file__).resolve().parents[1] / "ardia-agent-tools"
 PAGES = {
     "/docs": "<h1>Install the CLI</h1><p>Run the local setup steps.</p>",
     "/old": "<h1>Release 1.0</h1><p>Initial export support.</p>",
-    "/new": "<h1>Release 1.1</h1><p>Added CSV preview.</p>",
+    "/new": "<h1>Release 1.1</h1><p id='note'>Added CSV preview.</p>",
     "/status": "<h1>Build status</h1><p id='status'>Ready for review</p><p>Build fixture only.</p>",
 }
 
@@ -55,10 +54,15 @@ def docs(call, root):
     print("docs:", read(call, root, "/docs", "h1", "Install the CLI"))
 
 def compare(call, root):
-    with ThreadPoolExecutor(max_workers=2) as workers:
-        old = workers.submit(read, call, root, "/old", "h1", "Release 1.0")
-        new = workers.submit(read, call, root, "/new", "h1", "Release 1.1")
-        print("compare:", old.result(), "→", new.result())
+    result = call("plan", "--page", "old", root + "/old", "heading=main h1",
+                  "--page", "new", root + "/new", "heading=main h1", "note=#note")
+    expected = [
+        {"label": "old", "ok": True, "fields": {"heading": "Release 1.0"}, "truncated_fields": []},
+        {"label": "new", "ok": True, "fields": {"heading": "Release 1.1", "note": "Added CSV preview."},
+         "truncated_fields": []},
+    ]
+    assert result == {"pages": expected}, "Compact plan returned unexpected fields"
+    print("compare: Release 1.0 → Release 1.1 · Added CSV preview.")
 
 def handoff(call, root):
     with task(call, root + "/status") as task_id:

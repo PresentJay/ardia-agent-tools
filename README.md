@@ -4,9 +4,21 @@
 [![Checks](https://github.com/PresentJay/ardia-agent-tools/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/PresentJay/ardia-agent-tools/actions/workflows/checks.yml)
 [![Apache 2.0](https://img.shields.io/github/license/PresentJay/ardia-agent-tools)](LICENSE)
 
-[Website](https://presentjay.github.io/ardia-agent-tools/) · [Install](#install-once) · [Contribute](CONTRIBUTING.md)
+[Website](https://presentjay.github.io/ardia-agent-tools/) · [Install or update](#install-once) · [Benchmarks](PERFORMANCE.md) · [Contribute](CONTRIBUTING.md)
 
-**Arc-style browsing. No second browser for your agent.** Ardia Agent Tools lets Claude Code and Codex compare pages, rerun a saved check, and inspect a preview in the Ardia you already use. Keep working in your own tab while the agent uses its own.
+**Keep your Arc-style workflow in Ardia. Give your agent its own tabs.** Claude Code and Codex can compare fields across pages, rerun a named check, or inspect a preview in the Ardia you already use. Keep browsing in your own tab while the agent opens and closes its background tabs.
+
+> In Ardia, compare the headings and release notes on these two pages. Keep my tab where it is.
+
+From a checkout, try the same two-page CLI call on local fixtures:
+
+```sh
+python3 examples/demo.py compare
+```
+
+For your own pages, pass `./ardia-agent-tools plan --page LABEL URL 'NAME=CSS'` and repeat `--page` for each page. Run a check you have already saved with `./ardia-agent-tools check-run NAME`.
+
+In four paired runs on two synthetic pages, a short first instruction plus `plan --page` took **7.54 s to start Ardia**, down from **10.00 s** with the CLI skill lookup. One fewer model request was observed per trial. Separate four-pair experiments measured **5.86 → 3.83 s** to first Ardia when reusing a Codex app-server session, and **6.482 → 0.728 s** to verify a named check when calling the CLI directly instead of asking the reused session. The reuse harness is experimental. Direct checks use zero model calls and require a saved definition. [Setup, ranges, token counts and reproduction commands](PERFORMANCE.md#agent-startup-and-saved-check-experiments).
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/batch-demo.png">
@@ -15,7 +27,7 @@
 
 [Static infographic](docs/read-plan.svg) · [Benchmark and reproduction](PERFORMANCE.md)
 
-**Ask for results, not browser commands.** One read plan builds one native Ardia batch per page, runs up to two in parallel, and closes its own tabs. If one page fails, the other result is still returned.
+One read plan builds one native Ardia batch per page, runs up to two in parallel, and closes its own tabs. If one page fails, the other result is still returned.
 
 On four public GitHub release pages, v0.4.0 took **2.52 s**, matching hand-written parallel Ardia CLI batches (**2.52 s**) and improving on v0.3.0 (**5.64 s**). All three returned the expected fields in 6/6 runs. These are browser-tool medians, not model response times. [How to reproduce](PERFORMANCE.md). The animation above illustrates the earlier local v0.3.0 experiment.
 
@@ -29,7 +41,13 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Check again.** “Save a public release check for this project.” In a fresh session: “Run my release check again and show only what changed.” An unreadable page is reported as unknown; the previous complete baseline stays intact. Your agent may ask before saving or advancing that local baseline.
 - **Inspect a preview.** “At 390 px, does the preview overflow? Are the menu and docs link visible?” Checks dimensions, headings and visible controls, not what happens when you click.
 
-## Release v0.5.2
+## Release v0.6.0
+
+- Build a read plan with repeated `--page LABEL URL NAME=CSS` arguments. JSON stdin and the existing MCP tools still work, including partial results and selective retry.
+- Run `./ardia-agent-tools --version` to identify a standalone checkout. Invalid or oversized JSON is rejected before opening any page.
+- Try the bundled synthetic examples for CLI/MCP timing, optional Codex timing diagnostics and session reuse, and direct saved checks. Installing the plugin continues to use the usual skill and MCP workflow.
+
+### Earlier in v0.5.2
 
 To move a field to a new selector, save the revised check under a new name
 and run it to establish its own first complete baseline. The original check
@@ -64,11 +82,13 @@ claude plugin install ardia-agent-tools@presentjay-ardia
 
 **Codex** (with plugin marketplace support)
 ```sh
-codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.5.2
+codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.6.0
 codex plugin add ardia-agent-tools@presentjay-ardia
 ```
 
-The Codex command pins v0.5.2. The Claude Code command follows this repository's default branch. For an exact standalone checkout, use `git clone --branch v0.5.2 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below.
+The Codex command pins v0.6.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the two Codex commands above again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
+
+For an exact standalone checkout, use `git clone --branch v0.6.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below.
 
 Open a new local session after installing. If the trial prompt cannot connect, first confirm Ardia is open, `ardia --version` works, and the app has approved CLI control; then check the client's plugin/MCP status. These commands add a community marketplace; they do not install from an official curated directory.
 
@@ -79,6 +99,8 @@ Then ask normally:
 > Ardia로 두 미리보기 URL의 제목이랑 상태를 읽고 바뀐 점만 알려줘. 내가 보는 탭은 그대로 둬.
 
 The skill routes one field to `ardia_read_page`, several pages or fields to `ardia_read_plan`, and work you want to resume to a task ID. The plan accepts 1–4 authorized pages, up to four CSS text fields per page, and caps field output at 1,500 characters (reported when truncated). Task separation doesn't separate account logins.
+
+> 이미 저장한 릴리즈 점검을 다시 실행하고, 확인된 변경만 알려줘. 읽지 못한 페이지는 따로 알려줘.
 
 ## What the MCP exposes
 
