@@ -10,7 +10,7 @@ import subprocess
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():
@@ -19,7 +19,8 @@ def state_dir():
 def cli():
     candidate = shutil.which("ardia") or Path.home() / ".local/bin/ardia"
     if not os.access(candidate, os.X_OK):
-        raise ValueError("Install the official Ardia Command Line plugin first.")
+        raise ValueError("Ardia CLI not found. In Ardia, enable Settings > Plugins > Command Line. "
+                         "Run doctor (ardia_doctor tool or `ardia-agent-tools doctor`) for the next step.")
     return str(candidate)
 
 def call(task, *args, timeout=25):
@@ -228,7 +229,7 @@ def _execute_read(page, verify_location=False):
         except RuntimeError:
             return {"label": label, "ok": False, "error": "cleanup_unverified", "task": task}
         return {"label": label, "ok": False, "error": "read_failed",
-                "hint": "Check the URL or selectors and that Ardia CLI control is available."}
+                "hint": "Check the URL or selectors. If every page fails, run doctor for the setup step."}
     if verify_location and not same_location(url, rows[-2]["result"].get("url")):
         return {"label": label, "ok": False, "error": "unexpected_location"}
     if marker:

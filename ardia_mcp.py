@@ -8,6 +8,7 @@ import sys
 import ardia_tasks as tasks
 import ardia_checks as checks
 import ardia_preview as preview
+import ardia_doctor as doctor
 PROTOCOLS = {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}
 TASK = {"type": "string", "pattern": "^aw-[a-f0-9]{16}$"}
 URL = {"type": "string", "maxLength": 4096, "description": "Authorized http(s) URL without embedded credentials."}
@@ -49,6 +50,7 @@ TOOLS = {t["name"]: t for t in [
     tool("ardia_check_run", "Run a previously saved check by name. Compare against the last complete read, return sources and changes, and mark unreadable sources without replacing the baseline.", {"name": CHECK}, ["name"], False),
     tool("ardia_checks_list", "List the names of saved read-only checks. Use when the user asks to repeat an earlier check and you do not know its name.", {}, [], True),
     tool("ardia_preview_inspect", "Inspect headings, visible controls and horizontal overflow in an Ardia background preview at 390x844 by default. Fixed read only; does not test clicks or link destinations.", {"url": URL, "width": WIDTH, "height": HEIGHT}, ["url"], True),
+    tool("ardia_doctor", "Check that Ardia is running and its Command Line plugin is enabled and approved. Use when an Ardia tool cannot connect or the user asks to check Ardia setup. Each failed check includes one next action for the user.", {}, [], True),
     tool("ardia_tasks_list", "List Ardia Task IDs tracked locally. This is not a listing of browser tabs or a liveness check.", {}, [], True),
 ]}
 
@@ -95,6 +97,9 @@ def run(name, a):
         return checks.run(a["name"])
     if name == "ardia_checks_list":
         return checks.list_checks()
+    if name == "ardia_doctor":
+        # The client calling this MCP already has it registered; skip the agent plugin listings.
+        return doctor.diagnose(agents=False)
     if name == "ardia_preview_inspect":
         return preview.inspect(a["url"], a.get("width", 390), a.get("height", 844))
     return tasks.list_tasks()
@@ -126,6 +131,8 @@ def response(msg):
             result = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}]}
         except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             message = "The browser command timed out; check tracked tasks before retrying." if isinstance(exc, subprocess.TimeoutExpired) else str(exc)
+            if isinstance(exc, RuntimeError) and "Ardia command failed" in message:
+                message += " If Ardia may not be ready, call ardia_doctor for the next step."
             result = {"isError": True, "content": [{"type": "text", "text": message}]}
     else:
         return {"id": msg["id"], "error": {"code": -32601, "message": "Method not found"}}

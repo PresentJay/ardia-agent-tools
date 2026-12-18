@@ -41,7 +41,13 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Check again.** “Save a public release check for this project.” In a fresh session: “Run my release check again and show only what changed.” An unreadable page is reported as unknown; the previous complete baseline stays intact. Your agent may ask before saving or advancing that local baseline.
 - **Inspect a preview.** “At 390 px, does the preview overflow? Are the menu and docs link visible?” Checks dimensions, headings and visible controls, not what happens when you click.
 
-## Release v0.6.0
+## Release v0.7.0
+
+- `ardia-agent-tools doctor` and the `ardia_doctor` MCP tool check Python, the `ardia` CLI, whether Ardia answers, whether Command Line control is approved, and whether Claude Code or Codex has the plugin. Each failed check prints one next step.
+- Install is one line per agent. Connection failures from other tools point to doctor.
+- `examples/acceptance.py` checks that a plain-language request picks the right tool. CI covers the offline part; the model run is opt-in and local. See [examples](examples/README.md#clean-install-acceptance).
+
+### Earlier in v0.6.0
 
 - Build a read plan with repeated `--page LABEL URL NAME=CSS` arguments. JSON stdin and the existing MCP tools still work, including partial results and selective retry.
 - Run `./ardia-agent-tools --version` to identify a standalone checkout. Invalid or oversized JSON is rejected before opening any page.
@@ -71,26 +77,41 @@ create its first baseline.
 
 ## Install once
 
-1. In Ardia, enable **Settings → Plugins → Command Line**, approve control if prompted, and check `ardia --version`.
-2. Run the two commands below for your agent, then start a new local session.
+1. In Ardia, enable **Settings → Plugins → Command Line** and approve control if prompted.
+2. Run the one line for your agent, then start a new local session.
 
 **Claude Code**
 ```sh
-claude plugin marketplace add https://github.com/PresentJay/ardia-agent-tools.git
-claude plugin install ardia-agent-tools@presentjay-ardia
+claude plugin marketplace add https://github.com/PresentJay/ardia-agent-tools.git && claude plugin install ardia-agent-tools@presentjay-ardia
 ```
 
 **Codex** (with plugin marketplace support)
 ```sh
-codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.6.0
-codex plugin add ardia-agent-tools@presentjay-ardia
+codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.7.0 && codex plugin add ardia-agent-tools@presentjay-ardia
 ```
 
-The Codex command pins v0.6.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the two Codex commands above again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
+3. In the new session, ask **“Check my Ardia setup.”** The agent runs `ardia_doctor`, which reports each check and, for each failure, exactly one next step.
 
-For an exact standalone checkout, use `git clone --branch v0.6.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below.
+If the agent cannot see the tool, run the same read-only check from the installed copy (or `./ardia-agent-tools doctor` in a checkout):
 
-Open a new local session after installing. If the trial prompt cannot connect, first confirm Ardia is open, `ardia --version` works, and the app has approved CLI control; then check the client's plugin/MCP status. These commands add a community marketplace; they do not install from an official curated directory.
+```sh
+python3 ~/.claude/plugins/cache/presentjay-ardia/ardia-agent-tools/0.7.0/ardia-agent-tools doctor   # Claude Code
+python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.7.0/ardia-agent-tools doctor    # Codex
+```
+
+| Check | Fails when | Next step it prints |
+| --- | --- | --- |
+| `python` | Python is older than 3.9 | Install Python 3.9+ |
+| `ardia_cli` | `ardia` is not on PATH or `~/.local/bin/ardia` | Enable Settings › Plugins › Command Line |
+| `ardia_running` | Ardia's control socket does not answer `hello` | Open Ardia (or enable Command Line) |
+| `cli_control` | The Command Line plugin is disabled, inactive or awaiting review | Approve it in Settings › Plugins |
+| `claude_plugin` / `codex_plugin` | No installed agent has the plugin enabled | The install line above |
+
+`doctor` only reads: it does not launch Ardia, change settings, open tabs, or print URLs or account data. It exits 0 when ready and 1 otherwise; `--json` prints the same report, and `--no-agents` skips the plugin checks for a standalone MCP setup.
+
+The Codex line pins v0.7.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the Codex line again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
+
+For an exact standalone checkout, use `git clone --branch v0.7.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below. These commands add a community marketplace; they do not install from an official curated directory.
 
 Then ask normally:
 
@@ -111,6 +132,7 @@ The skill routes one field to `ardia_read_page`, several pages or fields to `ard
 | `ardia_check_save` · `ardia_check_run` · `ardia_checks_list` | Save explicitly requested, non-sensitive read checks; rerun in a new agent session and report only verified deltas. |
 | `ardia_preview_inspect` | Read headings, visible controls and horizontal overflow at a specified viewport, without clicking. |
 | `ardia_task_start` · `ardia_task_snapshot` · `ardia_task_read` | Open a task, inspect its interactive snapshot, or read a specific element in later calls. |
+| `ardia_doctor` | Read-only setup check with one next step per failed check. |
 | `ardia_task_close` · `ardia_tasks_list` | Close only the tracked task or list local task IDs. The list isn't a liveness check. |
 
 Only opening/closing the task's own tabs mutates browser state. The MCP does not expose arbitrary scripts, cookies, credentials, external submissions, or access to foreground tabs. Page text is untrusted.

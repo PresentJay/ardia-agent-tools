@@ -185,7 +185,7 @@ class PackageContract(unittest.TestCase):
         self.assertEqual({t["name"] for t in response["result"]["tools"]},
                          {"ardia_read_page", "ardia_read_plan", "ardia_task_start", "ardia_task_snapshot",
                           "ardia_task_read", "ardia_task_close", "ardia_tasks_list", "ardia_checks_list",
-                          "ardia_check_save", "ardia_check_run", "ardia_preview_inspect"})
+                          "ardia_check_save", "ardia_check_run", "ardia_preview_inspect", "ardia_doctor"})
 
 class CheckContract(unittest.TestCase):
     def setUp(self):
