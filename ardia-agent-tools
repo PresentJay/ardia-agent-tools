@@ -8,6 +8,7 @@ import sys
 import ardia_tasks as tasks
 import ardia_checks as checks
 import ardia_preview as preview
+import ardia_doctor as doctor
 
 MAX_PLAN_INPUT = 100_000
 
@@ -41,6 +42,9 @@ def main():
     qa.add_argument("--width", type=int, default=390)
     qa.add_argument("--height", type=int, default=844)
     sub.add_parser("list", help="List IDs tracked by this tool, not your browser tabs")
+    doc = sub.add_parser("doctor", help="Check local setup read-only; print one next step per failure")
+    doc.add_argument("--json", action="store_true")
+    doc.add_argument("--no-agents", action="store_true", help="Skip Claude Code/Codex plugin checks (standalone MCP)")
     for name in ("snapshot", "read", "close"):
         s = sub.add_parser(name)
         s.add_argument("task")
@@ -49,6 +53,10 @@ def main():
         if name == "read":
             s.add_argument("selector", nargs="?", default="main")
     a = p.parse_args()
+    if a.cmd == "doctor":
+        report = doctor.diagnose(agents=not a.no_agents)
+        print(json.dumps(report, ensure_ascii=False) if a.json else doctor.render(report))
+        sys.exit(0 if report["ready"] else 1)
     if a.cmd == "start":
         result = tasks.start(a.url)
     elif a.cmd in ("plan", "check-save"):
