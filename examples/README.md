@@ -58,3 +58,21 @@ In `agent_transport_benchmark.py`, `--compact-cli-plan` and `--direct-mcp-plan` 
 The paired transport and reuse scripts use generated two-page loopback fixtures and a separate local state directory for each run. They verify the fixture response, actual visits, and their own background tab cleanup. The transport harness defaults to fixed CLI and MCP calls. `--model-rounds 4 --fixed-rounds 0 --compare-cli-guidance --model-diagnostics` switches to four alternating pairs of fresh CLI sessions, comparing the CLI skill lookup with the short first instruction. The compact path checks that the model actually used `--page`. The harness projects output to timing, routes, status, counters, fixture labels and hashes, and stops further trials on observed Codex HTTP 429. Use `--summarize PATH/trials.jsonl` to regenerate paired transport aggregates.
 
 The reuse experiment requires an explicit mode. `--with-model` compares fresh app-server processes with a reused process and thread, including a seed turn. `--direct-only` runs the four named-check scenarios without launching Codex. See [measurements and commands](../PERFORMANCE.md#agent-startup-and-saved-check-experiments). The app server, transport proxies, single-tool MCP variant, fixture skill, and optional reference adapters are research tools under `examples/`. The installed skill and MCP catalog come from the main package. Use Python 3.10 or later for these experiment scripts, and use a disposable development environment for model runs with full local process access. Keep run directories local.
+
+## Clean-install acceptance
+
+`examples/acceptance.py` asks a real agent three plain-language requests that never name a tool. It then records which Ardia tool the agent picked first, whether the answer contains the expected heading, and whether the task ledger is empty afterward. The requests read a synthetic docs page, compare two synthetic release pages, and ask the agent to check Ardia setup. Pages come from the loopback fixture in `demo.py`.
+
+```sh
+python3 examples/acceptance.py --agent claude --model haiku   # loads this checkout with --plugin-dir; user plugins and settings are excluded
+python3 examples/acceptance.py --agent codex                  # --ignore-user-config, this checkout's MCP server and skill, read-only sandbox
+```
+
+Each row reports the client version, model, permissions, selected tool and pass/fail fields. The script exits 0 only if every case passes. It uses your existing agent login and makes model calls, so it is local and opt-in.
+
+| Part | Where it runs |
+| --- | --- |
+| Transcript parsers, grading negative controls, routing contract (expected tool exists, the skill names it, prompts do not) | CI, `tests/test_acceptance.py` |
+| doctor outcomes against stub CLIs (missing CLI, Ardia unreachable, control not approved, ready, no agent plugin) | CI, `tests/test_doctor.py` |
+| A real model picking the tool, a real Ardia read, tab cleanup | Local only, `examples/acceptance.py` |
+| Installing from the GitHub marketplace on a clean machine | Not automated. Claude runs load the checkout with `--plugin-dir`, and Codex runs register the MCP server and skill directly, because a temporary config dir has no agent login. |
