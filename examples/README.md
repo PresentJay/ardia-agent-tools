@@ -19,6 +19,8 @@ Run `python3 examples/workflow_proof.py --repeats 1` with a running Ardia and it
 ```sh
 python3 examples/space_check.py            # groups, your shown tab, cleanup, concurrent reads
 python3 examples/space_check.py --handoff  # also shows one task tab to you, then puts yours back
+python3 examples/action_check.py           # safe actions on a loopback shop; the dialog is auto-denied
+python3 examples/action_check.py --dialog  # you answer the real dialog: wait once, Allow once
 ```
 
 Opt-in and local; it uses loopback pages only. While it runs, it polls which tab each window shows and reads only tab IDs. It fails if that ever changes (except during `--handoff`), or if any task tab, `Agent · 127.0.0.1` group or tracked task is left after success, a missing selector, a 3-second timeout and four concurrent reads.

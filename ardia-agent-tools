@@ -9,6 +9,7 @@ import ardia_tasks as tasks
 import ardia_checks as checks
 import ardia_preview as preview
 import ardia_doctor as doctor
+import ardia_actions as actions
 
 MAX_PLAN_INPUT = 100_000
 
@@ -29,6 +30,16 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", help="Open a new task's background tab")
     s.add_argument("url")
+    s.add_argument("--allow", action="append", metavar="HOST", help="also allow actions on HOST (repeatable)")
+    s.add_argument("--dry-run", action="store_true", help="actions only log what they would do")
+    act = sub.add_parser("act", help="click, type, select or scroll in a task's own tab; consequential steps ask you first")
+    act.add_argument("task")
+    act.add_argument("action", choices=actions.ACTIONS)
+    act.add_argument("target", nargs="?", help="@eN ref from snapshot, or CSS selector")
+    act.add_argument("value", nargs="?", help="text (type), option (select), or up/down/left/right (scroll)")
+    act.add_argument("--dry-run", action="store_true", help="log what would happen without acting")
+    log = sub.add_parser("actions", help="show a task's action log (masked)")
+    log.add_argument("task")
     plan_cli = sub.add_parser("plan", help="Read multiple pages with JSON stdin or repeated --page",
                               allow_abbrev=False)
     tasks.add_plan_page_option(plan_cli)
@@ -61,7 +72,11 @@ def main():
         print(json.dumps(report, ensure_ascii=False) if a.json else doctor.render(report))
         sys.exit(0 if report["ready"] else 1)
     if a.cmd == "start":
-        result = tasks.start(a.url)
+        result = tasks.start(a.url, a.allow, a.dry_run)
+    elif a.cmd == "act":
+        result = actions.act(a.task, a.action, a.target, a.value, a.dry_run)
+    elif a.cmd == "actions":
+        result = actions.actions_log(a.task)
     elif a.cmd in ("plan", "check-save"):
         pages = a.page if a.cmd == "plan" else None
         plan = tasks.plan_from_page_args(pages) if pages else read_plan_input()
@@ -85,6 +100,8 @@ def main():
     else:
         result = tasks.close(a.task)
     print(json.dumps(result, ensure_ascii=False))
+    if a.cmd == "act" and not result.get("ok"):
+        sys.exit(1)
 
 if __name__ == "__main__":
     try:

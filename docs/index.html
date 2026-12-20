@@ -67,10 +67,10 @@
       <a class="text-link" href="https://github.com/PresentJay/ardia-agent-tools/blob/main/PERFORMANCE.md">See the method, failure test, and reproduction ↗</a>
     </section>
     <section class="section split" id="install">
-      <div><p class="eyebrow">02 / SETUP</p><h2>Install v0.8.0.<br>Ask normally.</h2><p class="subtle">Requires Python 3.9+ and Ardia on the same Mac with its official <a href="https://ardia.dev/cli/">Command Line plugin</a> enabled. Run one line, start a new agent session, then ask “Check my Ardia setup.” Each failed check names one next step.</p></div>
+      <div><p class="eyebrow">02 / SETUP</p><h2>Install v0.9.0.<br>Ask normally.</h2><p class="subtle">Requires Python 3.9+ and Ardia on the same Mac with its official <a href="https://ardia.dev/cli/">Command Line plugin</a> enabled. Run one line, start a new agent session, then ask “Check my Ardia setup.” Each failed check names one next step.</p></div>
       <div class="blocks">
         <div class="codebox"><h3>Claude Code</h3><pre><code>claude plugin marketplace add https://github.com/PresentJay/ardia-agent-tools.git && claude plugin install ardia-agent-tools@presentjay-ardia</code></pre></div>
-        <div class="codebox"><h3>Codex</h3><pre><code>codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.8.0 && codex plugin add ardia-agent-tools@presentjay-ardia</code></pre></div>
+        <div class="codebox"><h3>Codex</h3><pre><code>codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.9.0 && codex plugin add ardia-agent-tools@presentjay-ardia</code></pre></div>
         <p class="subtle small">Setup not working? Run <code>ardia-agent-tools doctor</code> from the installed copy; see <a href="https://github.com/PresentJay/ardia-agent-tools#install-once">the README</a>. This is an independent GitHub marketplace, not an official directory listing.</p>
       </div>
     </section>
@@ -81,12 +81,14 @@
         <article><span>02 / CHECK AGAIN</span><h3>“What changed since last time?”</h3><p>Rerun a saved check from a new session. Require a page-specific marker before updating the last complete result.</p></article>
         <article><span>03 / INSPECT</span><h3>“Is the menu visible at 390 px?”</h3><p>Check headings, visible controls and horizontal overflow in a hidden preview. No buttons are clicked.</p></article>
         <article><span>04 / TAKE OVER</span><h3>“Let me sign in, then continue.”</h3><p>Each task sits in its own purple sidebar group that closes with it. Hand its tab to yourself, act, then hand it back; the agent resumes on the same page.</p></article>
+        <article><span>05 / ACT</span><h3>“Fill the form, but ask before you send.”</h3><p>The agent clicks, types and selects only in its own tab. Submitting, paying, sending or deleting waits for you to click Allow in a macOS dialog the agent can’t answer. Every step is logged with masked values.</p></article>
+        <article><span>06 / SIGNED IN</span><h3>“Read my order status.”</h3><p>Reads use your Ardia logins. No tool returns cookies, tokens, storage or passwords, and script source can’t be read.</p></article>
       </div>
       <a class="text-link" href="https://github.com/PresentJay/ardia-agent-tools/tree/main/examples">Run the synthetic examples ↗</a>
     </section>
     <section class="section limits">
       <div><p class="eyebrow">04 / SCOPE</p><h2>Local by design.</h2></div>
-      <p class="subtle">The bundled MCP is read-focused. It doesn’t expose a remote listener, arbitrary scripts, or credential export. Task tabs share their browser profile’s login. Saved non-sensitive checks run on demand and keep their baseline on your Mac.</p>
+      <p class="subtle">The bundled MCP reads, and acts only in its own tabs on hosts you allowed, with your approval for anything consequential. It doesn’t expose a remote listener, arbitrary scripts, or credential export. An agent with an unrestricted shell can still run the <code>ardia</code> CLI directly, so deny it in the agent’s permissions if the approval gate must be binding. Task tabs share their browser profile’s login. Saved non-sensitive checks run on demand and keep their baseline on your Mac.</p>
     </section>
     <section class="contribution">
       <div><p class="eyebrow">OPEN SOURCE</p><h2>Help make it better.</h2></div>
