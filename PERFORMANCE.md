@@ -1,5 +1,29 @@
 # Ardia Task vs the official Ardia CLI
 
+## Safe actions (v0.9.0): before/after
+
+December 2026, one Apple M4 Pro, macOS 27.3, Ardia 0.2.50, Command Line plugin 0.7.0, synthetic loopback pages, no model or internet. Same method as below: warmed MCP servers, rotating order, 15 rounds, a new background tab per read. v0.8.0 is commit `584ea8d`. Values are median / p90 in ms.
+
+| Case | v0.8.0 | v0.9.0 |
+| --- | ---: | ---: |
+| `ardia_read_page` | 376.0 / 380.5 | 377.3 / 393.4 |
+| `ardia_read_plan`, 2 pages | 384.3 / 396.2 | 385.8 / 393.6 |
+| 2 `ardia_read_page` calls sent together | 430.7 / 443.2 | 434.2 / 445.5 |
+
+Reads did not change: v0.9.0 adds one selector check before a read and nothing to its Ardia batch. The 1–3.5 ms differences in the medians are within run-to-run noise.
+
+**What an action costs.** `ardia_task_act` makes three Ardia calls: scroll the target into view and read its box, describe the element under that point, then check and act in one batch. In `examples/action_check.py` (one run, five safe actions: click, type by ref, type, select, scroll) that averaged about 405 ms per action. A step that needs approval adds however long you take to answer.
+
+`examples/space_check.py --handoff` passed unchanged on v0.9.0 (your shown tab never changed in 62 samples, no task tab or group left).
+
+```sh
+git worktree add /tmp/ardia-v08 v0.8.0
+python3 examples/benchmark.py --baseline-dir /tmp/ardia-v08 --rounds 15 \
+  --case read_page --case read_plan --case concurrent_2_reads
+python3 examples/action_check.py            # safe actions against real Ardia, dialog auto-denied
+python3 examples/space_check.py --handoff
+```
+
 ## Agent space (v0.8.0): before/after
 
 December 2026, one Apple M4 Pro, Ardia 0.2.50, Command Line plugin 0.7.0, synthetic loopback pages, no model or internet. Each MCP server was warmed, then the servers took turns in a rotating order for 15 rounds. Each read opens a new background tab. v0.7.0 is commit `ac01387`. Values are median / p90 in ms.

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ardia-agent-tools",
-  "version": "0.8.0",
-  "description": "Compare pages, repeat saved checks, and inspect previews in Ardia background tabs for Claude Code and Codex.",
+  "version": "0.9.0",
+  "description": "Compare pages, repeat saved checks, inspect previews, and act on pages with your approval in Ardia background tabs for Claude Code and Codex.",
   "author": {
     "name": "PresentJay"
   },

@@ -47,7 +47,7 @@ def check(state, origin):
                            capture_output=True,text=True,check=True,env=env,timeout=30)
     rows.update({x["id"]: x["result"] for x in map(json.loads,after.stdout.splitlines())})
     assert len(rows) == 9 and rows[1]["protocolVersion"] == "2025-11-25"
-    assert len(rows[2]["tools"]) == 13 and rows[9] == {}
+    assert len(rows[2]["tools"]) == 15 and rows[9] == {}
     assert "isError" not in rows[3]
     assert json.loads(rows[3]["content"][0]["text"])["data"]["text"] == "Install the CLI"
     assert rows[5]["isError"] and rows[6]["isError"] and rows[7]["isError"]

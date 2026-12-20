@@ -11,7 +11,7 @@ import threading
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():
@@ -90,9 +90,24 @@ def check_url(value):
     if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password:
         raise ValueError("Provide an http(s) page URL without embedded credentials.")
 
+# Text of these elements is script source or metadata, where pages keep tokens and keys (#13).
+HIDDEN_SOURCE = re.compile(r"(?i)(^|[\s>+~,(])(script|style|noscript|template|head|meta|link)(?![\w-])")
+
 def check_selector(selector):
     if not selector.strip() or selector.startswith("-"):
         raise ValueError("Pass a CSS selector, not a CLI flag.")
+    if HIDDEN_SOURCE.search(selector):
+        raise ValueError("Reading script, style or head elements is not allowed; they can hold tokens.")
+
+def check_allow(allow, url):
+    """Per-task domain allowlist: the start URL's host plus any hostnames given. Fixed at start."""
+    hosts = {urlsplit(url).hostname.lower()}
+    for host in allow or []:
+        host = host.strip().lower().rstrip(".") if isinstance(host, str) else ""
+        if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+|localhost", host):
+            raise ValueError("Allow hostnames like example.com (subdomains included), not URLs or wildcards.")
+        hosts.add(host)
+    return sorted(hosts)
 
 def state(task):
     text = tracked(task).read_text(encoding="utf-8")
@@ -147,7 +162,7 @@ def open_task(task, url, then=(), one_shot=False, timeout=None):
     elif then:
         rows = batch(task, list(then), timeout)
     if data and task_file(task).is_file():
-        save_state(task, data)
+        save_state(task, {**state(task), **data})
     return rows
 
 def close(task, timeout=None):
@@ -165,9 +180,11 @@ def cleanup(task):
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
         raise RuntimeError(f"Could not verify cleanup. Tracked task: {task}") from None
 
-def start(url):
+def start(url, allow=None, dry_run=False, strict=False):
     check_url(url)
+    hosts = check_allow(allow, url)
     task = reserve()
+    save_state(task, {"allow": hosts, "dry_run": bool(dry_run), "strict": bool(strict)})
     try:
         open_task(task, url)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as original:
@@ -176,7 +193,7 @@ def start(url):
         except RuntimeError as cleanup_error:
             raise RuntimeError(f"{original}; {cleanup_error}") from original
         raise
-    return {"task": task}
+    return {"task": task, "allow": hosts, "dry_run": bool(dry_run), "strict": bool(strict)}
 
 def snapshot(task, diff=False):
     agent_owned(task)

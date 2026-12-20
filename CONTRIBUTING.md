@@ -12,4 +12,6 @@ For a paired local baseline, run `python3 examples/benchmark.py --baseline-dir /
 
 For changes to tabs, groups or handoff, run `python3 examples/space_check.py` (add `--handoff` to also test taking over a tab). It checks against your running Ardia that your shown tab never changes and that no task tab or group is left after success, failure, timeout or concurrent calls. `tests/test_space.py` runs the same cases offline in CI.
 
+For changes to actions, approval, masking or the allowlist, run `python3 examples/action_check.py` against your running Ardia. It uses a loopback "shop" that counts form posts and replaces the dialog with an automatic Deny, so no window appears and nothing is submitted anywhere; it fails if any order reaches the server. Add `--dialog` to answer the real macOS dialog yourself (once by waiting for the timeout, once with Allow, which places one loopback order). `tests/test_actions.py` covers detection, masking, allowlist, dry-run, denial, timeout and a prompt-injection page offline in CI. Never point action tests at a real external site. Keep `approve()` free of anything the agent can set: no environment variables, arguments or files.
+
 To compare the current MCP with the official CLI (separate commands, batch, and native read), run `python3 examples/compare_cli.py --rounds 20`. It reports no other tab data or model timings.
