@@ -38,17 +38,20 @@ def check(state, origin):
              tool(5,"ardia_read_page",url="file:///etc/passwd"),
              tool(6,"ardia_read_page",url=origin+"/docs",selector="-unsafe"),
              tool(7,"ardia_read_page",url=origin+"/docs",selector="#absent"),
-             tool(8,"ardia_tasks_list"), request(9,"ping")]
+             request(9,"ping")]
     p = subprocess.run([sys.executable, str(SERVER)], input="".join(json.dumps(x)+"\n" for x in calls),
                        capture_output=True,text=True,check=True,env=env,timeout=90)
     rows = {x["id"]: x["result"] for x in map(json.loads,p.stdout.splitlines())}
+    # Tool calls run concurrently, so check leftovers in a fresh server once every read has answered.
+    after = subprocess.run([sys.executable, str(SERVER)], input="".join(json.dumps(x)+"\n" for x in (calls[0], tool(8,"ardia_tasks_list"))),
+                           capture_output=True,text=True,check=True,env=env,timeout=30)
+    rows.update({x["id"]: x["result"] for x in map(json.loads,after.stdout.splitlines())})
     assert len(rows) == 9 and rows[1]["protocolVersion"] == "2025-11-25"
-    assert len(rows[2]["tools"]) == 12 and rows[9] == {}
+    assert len(rows[2]["tools"]) == 13 and rows[9] == {}
     assert "isError" not in rows[3]
     assert json.loads(rows[3]["content"][0]["text"])["data"]["text"] == "Install the CLI"
     assert rows[5]["isError"] and rows[6]["isError"] and rows[7]["isError"]
-    for i in (4,8):
-        assert json.loads(rows[i]["content"][0]["text"]) == {"tasks":[]}
+    assert json.loads(rows[8]["content"][0]["text"]) == {"tasks":[]}
     print("PASS: MCP initialize, list, scoped read, rejected URLs/flags, no leftover tasks")
 
 if __name__ == "__main__":

@@ -7,10 +7,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import threading
 import uuid
 from urllib.parse import urlsplit
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 TASK = re.compile(r"aw-[a-f0-9]{16}\Z")
 
 def state_dir():
@@ -23,9 +24,18 @@ def cli():
                          "Run doctor (ardia_doctor tool or `ardia-agent-tools doctor`) for the next step.")
     return str(candidate)
 
-def call(task, *args, timeout=25):
-    p = subprocess.run([cli(), "browse", "--session", task, "--pin-tab", *args],
-                       text=True, capture_output=True, timeout=timeout)
+TIMEOUT = 25
+GROUP_COLOR = "purple"
+
+def grouped(one_shot=False):
+    """Sidebar groups: on for tasks that stay open (start, preview); one-shot reads opt in with
+    ARDIA_AGENT_TOOLS_GROUPS=1 because the extra sidebar call measured +140-180 ms median per read
+    (PERFORMANCE.md). ARDIA_AGENT_TOOLS_GROUPS=0 turns them off everywhere."""
+    value = os.environ.get("ARDIA_AGENT_TOOLS_GROUPS", "")
+    return value != "0" and (value == "1" or not one_shot)
+
+def _run(args, timeout):
+    p = subprocess.run([cli(), *args], text=True, capture_output=True, timeout=timeout or TIMEOUT)
     if p.returncode:
         reason = p.stderr.strip()
         if not reason:
@@ -39,6 +49,23 @@ def call(task, *args, timeout=25):
                 pass
         raise RuntimeError(f"Ardia command failed ({p.returncode}): {str(reason or 'see Ardia CLI diagnostics')[:500]}")
     return p.stdout
+
+def call(task, *args, timeout=None):
+    return _run(["browse", "--session", task, "--pin-tab", *args], timeout)
+
+def ardia(*args, timeout=None):
+    """Official sidebar commands (groups, tabs, windows); never the browse session."""
+    return _run(args, timeout)
+
+def batch(task, steps, timeout=None):
+    rows = json.loads(call(task, "--no-changes", "batch", "--bail", "--json",
+                           *(json.dumps(step) for step in steps), timeout=timeout))
+    if (not isinstance(rows, list) or len(rows) != len(steps)
+        or any(not isinstance(r, dict) or r.get("success") is not True
+               or r.get("command") != step or not isinstance(r.get("result"), dict)
+               for r, step in zip(rows, steps))):
+        raise RuntimeError("Unexpected Ardia batch result. Check the Command Line plugin version.")
+    return [r["result"] for r in rows]
 
 def task_file(task):
     if not TASK.fullmatch(task):
@@ -67,15 +94,74 @@ def check_selector(selector):
     if not selector.strip() or selector.startswith("-"):
         raise ValueError("Pass a CSS selector, not a CLI flag.")
 
-def close(task, timeout=25):
+def state(task):
+    text = tracked(task).read_text(encoding="utf-8")
+    return json.loads(text) if text else {}
+
+def save_state(task, data):
+    tracked(task).write_text(json.dumps(data), encoding="utf-8")
+
+def agent_owned(task):
+    if state(task).get("holder") == "user":
+        raise ValueError("The user has this task's tab. Wait until they hand it back "
+                         "(handoff TASK --to agent / ardia_task_handoff to=agent).")
+
+def group_name(task, url):
+    return f"Agent · {urlsplit(url).hostname} · {task[3:7]}"
+
+def open_task(task, url, then=(), one_shot=False, timeout=None):
+    """Open url in the task's own background tab and record it. With groups on, the tab gets its
+    own named, colored sidebar group; closing the tab removes the group. One-shot reads skip
+    both unless groups are opted in, keeping v0.7's single batch."""
+    if one_shot and not grouped(one_shot):
+        rows = batch(task, [["open", url], *then], timeout)
+        if rows[0].get("background") is not True:
+            raise RuntimeError("Ardia did not open a background tab.")
+        return rows[1:]
+    opened, tabs = batch(task, [["open", url], ["tab", "list"]], timeout)
+    if opened.get("background") is not True:
+        raise RuntimeError("Ardia did not open a background tab.")
+    tab = next((t.get("appTabId") for t in tabs.get("tabs", [])
+                if isinstance(t, dict) and t.get("openedBy") == task and t.get("appTabId")), None)
+    data = {"tab": tab} if tab else {}
+    def group():
+        try:
+            reply = json.loads(ardia("groups", "create", tab, "--name", group_name(task, url),
+                                     "--color", GROUP_COLOR, "--unpinned", "--json", timeout=timeout))
+            data["group"] = reply["results"][0]["group"]
+        except (RuntimeError, ValueError, KeyError, IndexError, TypeError, OSError, subprocess.TimeoutExpired):
+            pass  # ponytail: a missing group is cosmetic; the read still runs and close still cleans the tab.
+    rows = []
+    if tab and grouped(one_shot):
+        if then:
+            # Overlap: the sidebar call runs beside the read. If the read closes first, Ardia refuses the
+            # group for a gone tab, so nothing is left behind.
+            side = threading.Thread(target=group)
+            side.start()
+            try:
+                rows = batch(task, list(then), timeout)
+            finally:
+                side.join()
+        else:
+            group()
+    elif then:
+        rows = batch(task, list(then), timeout)
+    if data and task_file(task).is_file():
+        save_state(task, data)
+    return rows
+
+def close(task, timeout=None):
     f = tracked(task)
+    agent_owned(task)
     call(task, "close", timeout=timeout)
     f.unlink()
     return {"closed": task}
 
 def cleanup(task):
     try:
-        close(task, timeout=8)
+        f = tracked(task)
+        call(task, "close", timeout=8)
+        f.unlink()
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
         raise RuntimeError(f"Could not verify cleanup. Tracked task: {task}") from None
 
@@ -83,7 +169,7 @@ def start(url):
     check_url(url)
     task = reserve()
     try:
-        call(task, "open", url)
+        open_task(task, url)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as original:
         try:
             cleanup(task)
@@ -93,13 +179,49 @@ def start(url):
     return {"task": task}
 
 def snapshot(task, diff=False):
-    tracked(task)
+    agent_owned(task)
     return json.loads(call(task, "snapshot", "-i", *(["--diff"] if diff else []), "--json"))
 
 def read(task, selector="main"):
     check_selector(selector)
-    tracked(task)
+    agent_owned(task)
     return json.loads(call(task, "get", "text", selector, "--json"))
+
+def _shown_beside(tab):
+    """The tab the window holding `tab` shows now."""
+    for window in json.loads(ardia("windows", "--json")):
+        if any(t.get("id") == tab for t in window.get("tabs", [])):
+            return next((t["id"] for t in window["tabs"] if t.get("active")), None)
+    raise ValueError("The task's tab is gone. Close the task and start a new one.")
+
+def handoff(task, to):
+    """Show the task's tab to the user, or give it back to the agent. Session, tab,
+    page and refs stay as they are; only the shown tab and who may drive it change."""
+    data = state(task)
+    if to == "user":
+        if data.get("holder") != "user":
+            if not data.get("tab"):
+                raise ValueError("This task has no sidebar tab to show; start a new task.")
+            before = _shown_beside(data["tab"])
+            ardia("tabs", "activate", data["tab"], "--json")
+            data.update(holder="user", return_to=before)
+            save_state(task, data)
+        return {"task": task, "holder": "user", "tab": data["tab"]}
+    if to != "agent":
+        raise ValueError("Hand off to user or agent.")
+    restored = False
+    if data.get("holder") == "user":
+        back = data.pop("return_to", None)
+        data.pop("holder")
+        try:
+            # Only undo our own switch: if the user moved elsewhere, leave them there.
+            if back and back != data["tab"] and _shown_beside(data["tab"]) == data["tab"]:
+                ardia("tabs", "activate", back, "--json")
+                restored = True
+        except (RuntimeError, ValueError):
+            pass
+        save_state(task, data)
+    return {"task": task, "holder": "agent", "returned_user_to_previous_tab": restored}
 
 def list_tasks():
     return {"tasks": sorted(f.name for f in state_dir().glob("aw-*") if TASK.fullmatch(f.name))}
@@ -126,15 +248,7 @@ def read_page(url, selector="main"):
     check_selector(selector)
     with temporary_task() as task:
         # Read-only batches do not need automatic per-action DOM change reports.
-        steps = [["open", url], ["get", "text", selector]]
-        rows = json.loads(call(task, "--no-changes", "batch", "--bail", "--json", *(json.dumps(step) for step in steps)))
-        if (not isinstance(rows, list) or len(rows) != 2
-            or any(not isinstance(row, dict) or row.get("success") is not True
-                   or row.get("command") != step for row, step in zip(rows, steps))
-            or not isinstance(rows[-1].get("result"), dict)):
-            raise RuntimeError("Unexpected Ardia batch result. Check the Command Line plugin version.")
-        return {"success": True, "data": rows[-1]["result"], "error": None}
-
+        return {"success": True, "data": open_task(task, url, [["get", "text", selector]], one_shot=True)[0], "error": None}
 
 MAX_PAGES = 4
 MAX_FIELDS = 4
@@ -204,22 +318,16 @@ def _read_request(pages, allow_marker=False):
 def _execute_read(page, verify_location=False):
     label, url, selectors, marker = page
     task = reserve()
-    steps = [["open", url], *(["get", "text", s] for s in selectors.values())]
+    steps = [["get", "text", s] for s in selectors.values()]
     if marker:
         steps.append(["get", "text", marker["selector"]])
     if verify_location:
         steps.append(["get", "url"])
     steps.append(["close"])
     try:
-        rows = json.loads(call(task, "--no-changes", "batch", "--bail", "--json",
-                               *(json.dumps(step) for step in steps)))
-        if (not isinstance(rows, list) or len(rows) != len(steps)
-            or any(not isinstance(r, dict) or r.get("success") is not True
-                   or r.get("command") != step or not isinstance(r.get("result"), dict)
-                   for r, step in zip(rows, steps))
-            or rows[0]["result"].get("background") is not True
-            or rows[-1]["result"].get("closed") is not True
-            or any(not isinstance(r["result"].get("text"), str) for r in rows[1:1+len(selectors)])):
+        rows = open_task(task, url, steps, one_shot=True)
+        if (rows[-1].get("closed") is not True
+            or any(not isinstance(r.get("text"), str) for r in rows[:len(selectors)])):
             raise RuntimeError("Unexpected Ardia batch result.")
         tracked(task).unlink()
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
@@ -230,13 +338,13 @@ def _execute_read(page, verify_location=False):
             return {"label": label, "ok": False, "error": "cleanup_unverified", "task": task}
         return {"label": label, "ok": False, "error": "read_failed",
                 "hint": "Check the URL or selectors. If every page fails, run doctor for the setup step."}
-    if verify_location and not same_location(url, rows[-2]["result"].get("url")):
+    if verify_location and not same_location(url, rows[-2].get("url")):
         return {"label": label, "ok": False, "error": "unexpected_location"}
     if marker:
-        observed = rows[1 + len(selectors)]["result"].get("text")
+        observed = rows[len(selectors)].get("text")
         if not isinstance(observed, str) or observed.strip() != marker["text"]:
             return {"label": label, "ok": False, "error": "marker_mismatch"}
-    values = {k: r["result"]["text"] for k, r in zip(selectors, rows[1:])}
+    values = {k: r["text"] for k, r in zip(selectors, rows)}
     return {"label": label, "ok": True,
             "fields": {k: v[:MAX_TEXT] for k, v in values.items()},
             "truncated_fields": [k for k, v in values.items() if len(v) > MAX_TEXT]}

@@ -1,5 +1,29 @@
 # Ardia Task vs the official Ardia CLI
 
+## Agent space (v0.8.0): before/after
+
+December 2026, one Apple M4 Pro, Ardia 0.2.50, Command Line plugin 0.7.0, synthetic loopback pages, no model or internet. Each MCP server was warmed, then the servers took turns in a rotating order for 15 rounds. Each read opens a new background tab. v0.7.0 is commit `ac01387`. Values are median / p90 in ms.
+
+| Case | v0.7.0 | v0.8.0 default | v0.8.0 `GROUPS=0` | v0.8.0 `GROUPS=1` (reads grouped) |
+| --- | ---: | ---: | ---: | ---: |
+| `ardia_read_page` | 375.9 / 393.0 | 377.2 / 392.0 | 383.5 / 397.5 | 527.2 / 539.8 |
+| `ardia_read_plan`, 2 pages | 389.7 / 408.9 | 388.4 / 396.5 | 393.2 / 413.0 | 573.1 / 597.2 |
+| 2 `ardia_read_page` calls sent together | 730.7 / 755.8 | 434.2 / 449.5 | 431.6 / 444.0 | 662.2 / 675.2 |
+| `ardia_doctor` | 203.0 / 205.6 | 202.8 / 207.3 | 201.0 / 206.1 | 203.5 / 206.3 |
+
+**Why one-shot reads skip the group by default.** Putting a tab in a group requires its sidebar ID (`tab list` in the opening batch) and then one `ardia groups create` call, about 140 ms on its own. Even with that call running alongside the read, a grouped read took 140–180 ms longer. A one-shot read closes its tab in under a second, before you would notice a group, so `ardia_read_page`, `ardia_read_plan` and saved checks keep v0.7's single batch unless `ARDIA_AGENT_TOOLS_GROUPS=1`.
+
+**Tasks that stay open are grouped by default.** In-process, 11 alternating samples after one warmup, groups on vs `ARDIA_AGENT_TOOLS_GROUPS=0`: `start` + `close` 526 vs 385 ms, `ardia_preview_inspect` 842 vs 675 ms. Here the group is the point: you can see the task in your sidebar and take it over.
+
+**Concurrent calls.** v0.7's MCP server handled one request at a time, so two calls sent together waited for each other. v0.8 answers up to four tool calls in parallel. Each call uses its own task IDs, tabs and group. The offline test checks that both reads are in flight at the same time and that no group ever contains another task's tab.
+
+```sh
+git worktree add /tmp/ardia-v07 v0.7.0
+python3 examples/benchmark.py --baseline-dir /tmp/ardia-v07 --rounds 15 \
+  --case read_page --case read_plan --case concurrent_2_reads --case doctor
+python3 examples/space_check.py --handoff   # your shown tab, cleanup, handoff, against real Ardia
+```
+
 ## Agent startup and saved-check experiments
 
 December 2026 measurements from one Mac on synthetic loopback pages, with Ardia 0.2.50, CLI 0.7.0 and Codex 0.177.1. The model trials used `gpt-6.2-astra`, low reasoning effort and a 90-second limit. Each comparison below has four paired cases. Values are seconds, with median and observed range. Four trials per arm give little information about tail latency. All measured trials in the table matched the expected fields or check status and left no tracked fixture tasks.
