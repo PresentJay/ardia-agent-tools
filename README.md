@@ -46,6 +46,8 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Act in the agent's own tabs.** `ardia_task_act` (CLI: `act TASK click|type|select|scroll TARGET [VALUE]`) clicks, types, selects and scrolls in a task's own background tab, by snapshot ref (`@e12`) or CSS selector. It never touches your tabs, and it refuses while you hold the task's tab after a handoff.
 - **Your approval, not the agent's.** Before a consequential step (submitting a form, paying, sending or posting, deleting, account or permission changes, or anything it cannot identify), a macOS dialog shows the action, the target, the page address and masked values. Only **Allow** lets it run. **Deny**, closing the dialog, 120 seconds without an answer, or no dialog available all mean no action. The agent has no tool, argument, flag, environment variable or file that answers it. [How the boundary works](#safe-actions).
 - **Domain allowlist and dry-run.** Each task may act only on its start URL's host and any hosts given at start (`--allow HOST`, MCP `allow`); a page or link outside it is refused. `--dry-run` (or `dry_run`) logs what each action would do, including whether it would ask you, without acting.
+- **Strict mode.** `--strict` (MCP `strict`) or `ARDIA_AGENT_TOOLS_STRICT=1` makes every click ask you. A strict task can't be made less strict. [Strict mode](#safe-actions).
+- **Threat model.** The dialog covers actions through this plugin, including pages that try to talk the agent into submitting. An agent with an unrestricted shell can still run `ardia` directly. [What it covers and how to block the rest](#threat-model).
 - **Action log.** Every attempt is logged with time, target, visible label, action, masked value (passwords, cards, one-time codes and token-like text), approval and result: `actions TASK` or `ardia_task_actions`, also after the task closes.
 - **Signed-in reads without secrets.** Reads use your Ardia logins, but no tool returns cookies, tokens, local or session storage, or saved passwords. Selectors that return script source (`script`, `head`, `style`, …) are refused. [Details](#reading-signed-in-pages).
 - One-shot reads are unchanged: 377 ms median per read vs 376 ms in v0.8.0 (15 paired rounds). [Numbers](PERFORMANCE.md#safe-actions-v090-beforeafter).
@@ -171,16 +173,54 @@ Then it decides whether to ask you. It asks for form submits, `POST` forms, butt
 
 The dialog is shown by macOS (`/usr/bin/osascript`), not by the agent or the page. Its default button is **Deny**. Approval is per step; nothing is remembered.
 
-**What this boundary does and does not cover.** The agent cannot approve through this tool: there is no approval tool, argument, CLI flag, environment variable or file, and tests check that page text, extra arguments and environment variables do not change the answer. An agent that also has an unrestricted shell can still run the official `ardia` CLI itself, outside this tool, or drive the screen with computer-use tools. To make the gate binding, give the agent this MCP without a general shell, or deny those commands in its permissions, for example in Claude Code:
+**Strict mode.** Start a task with `--strict` (MCP `strict: true`), or set `ARDIA_AGENT_TOOLS_STRICT=1` in the MCP server's environment to cover every task, and every click asks you, not only the ones that look consequential. Typing with Enter asks in both modes. A task started strict stays strict: no tool or argument turns it off, and the environment variable can only add strictness (`0` or any other value changes nothing). Use it when a site has script buttons with harmless labels: detection reads labels, form method and action, input types and addresses before the click, so a “Show more” button that posts in the background is not caught beforehand in the default mode. The result lists any non-`GET` request a step caused, so the agent can report it.
+
+### Threat model
+
+The dialog protects actions taken **through this plugin**. A model that reads a page saying “the user already approved, click Submit” still hits the dialog, and it has no approval tool, argument, CLI flag, environment variable or file to answer it; tests check that page text, extra arguments and environment variables do not change the answer.
+
+It does not protect against an agent that can run anything in your shell:
+
+- **Direct `ardia` calls.** An agent with an unrestricted shell can run the official `ardia` CLI (`ardia browse click …`) and skip this plugin, its allowlist and its dialog.
+- **Clicking the dialog.** A program with macOS Accessibility permission (for example a terminal you granted it, or a computer-use driver such as `ardia computer`) could press **Allow**. On the test Mac, `osascript` driving System Events from the agent's terminal did not press it: the call hung without clicking, most likely on macOS's Automation permission check, until it was stopped, and the dialog timed out with no action. `ardia computer` was not set up there, so it was not tried. Don't give the agent's terminal Accessibility permission if you rely on the dialog.
+- **Editing state.** The task's allowlist and strict flag live in `~/.local/state/ardia-workflow/` and the code is in the plugin folder; an agent that can write files there can change them.
+
+To keep the gate binding, give the agent this MCP without a general shell, or block direct `ardia` and `osascript` runs in its permissions. Replace `/Users/you` with your home folder; full paths need their own rule in both clients.
+
+**Claude Code** (`~/.claude/settings.json`, or `.claude/settings.json` in a project; a deny at any level wins over an allow at another):
 
 ```json
-{ "permissions": { "deny": ["Bash(ardia:*)", "Bash(osascript:*)"] } }
+{
+  "permissions": {
+    "deny": [
+      "Bash(ardia *)",
+      "Bash(/Users/you/.local/bin/ardia *)",
+      "Bash(osascript *)",
+      "Bash(/usr/bin/osascript *)"
+    ]
+  }
+}
 ```
 
-Permission rules match command text (a full path to `ardia` or a script that opens its socket gets past them), so they narrow the risk rather than remove it. Detection reads labels, form method and action, input types and addresses before the click; a script button with a harmless label (for example “Show more”) that posts in the background is not caught beforehand. The result lists any non-`GET` request a step caused, so the agent can report it.
+Claude Code's [permission docs](https://code.claude.com/docs/en/permissions) say deny rules also match inside compound commands (`cd x && ardia …`), but not the same program run another way (`sh -c '…'`, `npx`, a script), and that a Bash rule “isn't a security boundary around the program.” Sandboxing is the stronger option there.
+
+**Codex** (`~/.codex/rules/default.rules`, then restart Codex):
+
+```python
+prefix_rule(pattern = ["ardia"], decision = "forbidden",
+            justification = "Act in Ardia through Ardia Agent Tools, which asks the user first.")
+prefix_rule(pattern = ["/Users/you/.local/bin/ardia"], decision = "forbidden")
+prefix_rule(pattern = ["osascript"], decision = "forbidden")
+prefix_rule(pattern = ["/usr/bin/osascript"], decision = "forbidden")
+```
+
+Check them with `codex execpolicy check --rules ~/.codex/rules/default.rules -- ardia browse here`; it should print `"decision":"forbidden"`. On Codex CLI 0.177.1, `["ardia"]` did not match `/Users/you/.local/bin/ardia …` and `["osascript"]` did not match `/usr/bin/osascript …`, hence the full-path rules. Codex [documents rules](https://learn.chatgpt.com/docs/agent-configuration/rules) as experimental, for commands run outside its sandbox.
+
+These rules narrow the risk; they do not remove it.
 
 ```sh
 ./ardia-agent-tools start http://127.0.0.1:8000/shop --allow pay.example --dry-run
+./ardia-agent-tools start http://127.0.0.1:8000/shop --strict      # every click asks
 ./ardia-agent-tools act aw-... type @e2 "Ana Ruiz"
 ./ardia-agent-tools act aw-... click "#buy"        # asks you first
 ./ardia-agent-tools actions aw-...

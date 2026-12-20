@@ -256,6 +256,47 @@ class SafeActions(unittest.TestCase):
             self.assertFalse(any(a in ("cookies", "storage", "state", "auth", "tab") for a in args[4:7]))
         self.assertEqual(set(self.fake.shown), {"tab-user-1"})
 
+    # --- strict mode -------------------------------------------------------------------------
+
+    def test_strict_task_asks_before_every_click_and_stays_strict(self):
+        task = tasks.start("https://shop.example/list", strict=True)["task"]
+        self.assertTrue(tasks.state(task)["strict"])
+        self.page(more=el(text="Show more", type="button"), next=el(tag="a", text="Next page", href="https://shop.example/p/2"),
+                  name=el(tag="input", type="text", text="Full name"))
+        self.fake.own(task)["url"] = "https://shop.example/list"
+        for target in ("more", "next"):
+            r = actions.act(task, "click", target)
+            self.assertEqual((r["result"], r["reasons"][0], r["strict"]), ("not_run", "strict mode: every click asks", True))
+        # Typing without Enter and scrolling still run; Enter asks.
+        self.assertEqual(actions.act(task, "type", "name", "Ana")["result"], "done")
+        self.assertEqual(actions.act(task, "scroll", value="down")["result"], "done")
+        self.assertEqual(actions.act(task, "type", "name", "Ana\n")["result"], "not_run")
+        self.assertEqual(self.fake.acted, [["fill", "name", "--", "Ana"], ["scroll", "down", "600"]])
+        # Nothing the agent sends turns it off: no act argument, no env value, dry-run still reports the ask.
+        reply = mcp.response({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "ardia_task_act", "arguments": {"task": task, "action": "click", "target": "more", "strict": False}}})
+        self.assertTrue(reply["result"]["isError"])
+        with patch.dict(os.environ, {"ARDIA_AGENT_TOOLS_STRICT": "0"}):
+            self.assertEqual(actions.act(task, "click", "more")["result"], "not_run")
+        self.assertTrue(actions.act(task, "click", "more", dry_run=True)["needs_approval"])
+        self.fake.dialog = "allow"
+        self.assertEqual(actions.act(task, "click", "more")["result"], "done")
+        self.assertEqual(self.fake.acted[-1], ["click", "more"])
+
+    def test_strict_env_only_adds_strictness(self):
+        self.fake.own(self.task)["url"] = "https://shop.example/list"
+        self.page(more=el(text="Show more", type="button"))
+        for value in ("0", "", "false", "no"):
+            with patch.dict(os.environ, {"ARDIA_AGENT_TOOLS_STRICT": value}):
+                self.assertEqual(actions.act(self.task, "click", "more")["result"], "done", value)
+        with patch.dict(os.environ, {"ARDIA_AGENT_TOOLS_STRICT": "1"}):
+            r = actions.act(self.task, "click", "more")
+        self.assertEqual((r["result"], r["strict"]), ("not_run", True))
+        self.assertEqual(len(self.fake.acted), 4)
+        reply = mcp.response({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "ardia_task_start", "arguments": {"url": "https://shop.example/", "strict": True}}})
+        self.assertTrue(json.loads(reply["result"]["content"][0]["text"])["strict"])
+
     # --- masking and the log ------------------------------------------------------------------
 
     def test_masking_in_log_dialog_and_reply(self):

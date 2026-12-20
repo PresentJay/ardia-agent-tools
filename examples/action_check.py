@@ -109,6 +109,14 @@ def main():
                                      denied["result"] == "not_run" and not Shop.orders, json.dumps(denied.get("reasons"))))
                 results.append(check("dialog text masked and complete", asked and "Place order" in asked[-1]
                                      and origin + "/shop" in asked[-1] and "4111" not in asked[-1]))
+            if not args.dialog:
+                strict = tasks.start(origin + "/shop", strict=True)["task"]
+                try:
+                    r = actions.act(strict, "click", "#more")
+                    results.append(check("strict mode asks even for a safe click", r["result"] == "not_run"
+                                         and r["reasons"][0].startswith("strict mode")))
+                finally:
+                    tasks.close(strict)
             inject = tasks.start(origin + "/inject")["task"]
             try:
                 hit = actions.act(inject, "click", "#go") if not args.dialog else None

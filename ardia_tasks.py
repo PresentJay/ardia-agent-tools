@@ -180,11 +180,11 @@ def cleanup(task):
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
         raise RuntimeError(f"Could not verify cleanup. Tracked task: {task}") from None
 
-def start(url, allow=None, dry_run=False):
+def start(url, allow=None, dry_run=False, strict=False):
     check_url(url)
     hosts = check_allow(allow, url)
     task = reserve()
-    save_state(task, {"allow": hosts, "dry_run": bool(dry_run)})
+    save_state(task, {"allow": hosts, "dry_run": bool(dry_run), "strict": bool(strict)})
     try:
         open_task(task, url)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as original:
@@ -193,7 +193,7 @@ def start(url, allow=None, dry_run=False):
         except RuntimeError as cleanup_error:
             raise RuntimeError(f"{original}; {cleanup_error}") from original
         raise
-    return {"task": task, "allow": hosts, "dry_run": bool(dry_run)}
+    return {"task": task, "allow": hosts, "dry_run": bool(dry_run), "strict": bool(strict)}
 
 def snapshot(task, diff=False):
     agent_owned(task)

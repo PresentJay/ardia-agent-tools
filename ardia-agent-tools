@@ -32,6 +32,7 @@ def main():
     s.add_argument("url")
     s.add_argument("--allow", action="append", metavar="HOST", help="also allow actions on HOST (repeatable)")
     s.add_argument("--dry-run", action="store_true", help="actions only log what they would do")
+    s.add_argument("--strict", action="store_true", help="every click asks you first (also ARDIA_AGENT_TOOLS_STRICT=1)")
     act = sub.add_parser("act", help="click, type, select or scroll in a task's own tab; consequential steps ask you first")
     act.add_argument("task")
     act.add_argument("action", choices=actions.ACTIONS)
@@ -72,7 +73,7 @@ def main():
         print(json.dumps(report, ensure_ascii=False) if a.json else doctor.render(report))
         sys.exit(0 if report["ready"] else 1)
     if a.cmd == "start":
-        result = tasks.start(a.url, a.allow, a.dry_run)
+        result = tasks.start(a.url, a.allow, a.dry_run, a.strict)
     elif a.cmd == "act":
         result = actions.act(a.task, a.action, a.target, a.value, a.dry_run)
     elif a.cmd == "actions":

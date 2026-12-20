@@ -100,11 +100,19 @@ def host_allowed(host, allow):
     return any(host == a or host.endswith("." + a) for a in allow)
 
 
-def classify(action, info, value=None):
+def strict_mode(state):
+    """Strict mode asks before every click. A task started strict stays strict (no tool or argument
+    turns it off), and ARDIA_AGENT_TOOLS_STRICT=1 can only add strictness, never remove it."""
+    return bool(state.get("strict")) or os.environ.get("ARDIA_AGENT_TOOLS_STRICT") == "1"
+
+
+def classify(action, info, value=None, strict=False):
     """Return the reasons an action needs the user's approval; empty means it may run.
     Unknown or unidentifiable targets always need approval."""
     if action == "scroll":
         return []
+    if strict and action == "click":
+        return ["strict mode: every click asks", *classify(action, info, value)]
     el = info.get("el")
     if info.get("frame"):
         return ["target is inside a frame and cannot be identified"]
@@ -340,8 +348,10 @@ def act(task, action, target=None, value=None, dry_run=False):
     st = tasks.state(task)
     allow = st.get("allow") or []
     dry = bool(dry_run or st.get("dry_run"))
+    strict = strict_mode(st)
     entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "task": task, "action": action, "target": target,
-             "label": None, "url": None, "value": mask(value) if action in ("type", "select") else value}
+             "label": None, "url": None, "value": mask(value) if action in ("type", "select") else value,
+             **({"strict": True} if strict else {})}
 
     def finish(result, ok=False, **extra):
         entry.update(result=result, **extra)
@@ -367,7 +377,7 @@ def act(task, action, target=None, value=None, dry_run=False):
     refused = refuse_reason(info, allow)
     if refused:
         return finish("refused", reason=refused)
-    reasons = classify(action, info, value)
+    reasons = classify(action, info, value, strict)
     if dry:
         return finish("dry_run", ok=True, needs_approval=bool(reasons), reasons=reasons)
     if reasons:
