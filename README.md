@@ -41,7 +41,15 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Check again.** “Save a public release check for this project.” In a fresh session: “Run my release check again and show only what changed.” An unreadable page is reported as unknown; the previous complete baseline stays intact. Your agent may ask before saving or advancing that local baseline.
 - **Inspect a preview.** “At 390 px, does the preview overflow? Are the menu and docs link visible?” Checks dimensions, headings and visible controls, not what happens when you click.
 
-## Release v0.7.0
+## Release v0.8.0: agent space
+
+- **Its own sidebar group.** Each task you start (`ardia_task_start`, `start`) and each preview inspection gets its own purple group, named `Agent · <host> · <task>`, below your pinned section. The group goes away when the task closes, whether it succeeded, failed or timed out. Ardia never switches the tab you are looking at.
+- **Take over, then hand back.** `ardia-agent-tools handoff TASK --to user` (MCP: `ardia_task_handoff`) shows the task's tab so you can sign in or click something. The agent can't read, snapshot or close it until you run `--to agent`. The tab, page and session stay the same, and if you are still on that tab you go back to the one you were on before.
+- **Parallel MCP calls.** The MCP server answers up to four tool calls at once, each in its own tabs and group. Two reads sent together took 434 ms instead of 731 ms (median, 15 paired rounds).
+- **One-shot reads stay as fast as v0.7.** `ardia_read_page`, `ardia_read_plan` and saved checks close their tab within a second, before you would see a group, and a group adds 140–180 ms per read. They skip the group unless you set `ARDIA_AGENT_TOOLS_GROUPS=1`. `ARDIA_AGENT_TOOLS_GROUPS=0` turns groups off everywhere. [Numbers](PERFORMANCE.md#agent-space-v080-beforeafter).
+- `examples/space_check.py` checks all of this against your running Ardia on loopback pages. CI runs the same cases offline against a fake `ardia`.
+
+### Earlier in v0.7.0
 
 - `ardia-agent-tools doctor` and the `ardia_doctor` MCP tool check Python, the `ardia` CLI, whether Ardia answers, whether Command Line control is approved, and whether Claude Code or Codex has the plugin. Each failed check prints one next step.
 - Install is one line per agent. Connection failures from other tools point to doctor.
@@ -87,7 +95,7 @@ claude plugin marketplace add https://github.com/PresentJay/ardia-agent-tools.gi
 
 **Codex** (with plugin marketplace support)
 ```sh
-codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.7.0 && codex plugin add ardia-agent-tools@presentjay-ardia
+codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.8.0 && codex plugin add ardia-agent-tools@presentjay-ardia
 ```
 
 3. In the new session, ask **“Check my Ardia setup.”** The agent runs `ardia_doctor`, which reports each check and, for each failure, exactly one next step.
@@ -95,8 +103,8 @@ codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.7.0 && codex 
 If the agent cannot see the tool, run the same read-only check from the installed copy (or `./ardia-agent-tools doctor` in a checkout):
 
 ```sh
-python3 ~/.claude/plugins/cache/presentjay-ardia/ardia-agent-tools/0.7.0/ardia-agent-tools doctor   # Claude Code
-python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.7.0/ardia-agent-tools doctor    # Codex
+python3 ~/.claude/plugins/cache/presentjay-ardia/ardia-agent-tools/0.8.0/ardia-agent-tools doctor   # Claude Code
+python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.8.0/ardia-agent-tools doctor    # Codex
 ```
 
 | Check | Fails when | Next step it prints |
@@ -109,9 +117,9 @@ python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.7.0/ardia-ag
 
 `doctor` only reads: it does not launch Ardia, change settings, open tabs, or print URLs or account data. It exits 0 when ready and 1 otherwise; `--json` prints the same report, and `--no-agents` skips the plugin checks for a standalone MCP setup.
 
-The Codex line pins v0.7.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the Codex line again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
+The Codex line pins v0.8.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the Codex line again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
 
-For an exact standalone checkout, use `git clone --branch v0.7.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below. These commands add a community marketplace; they do not install from an official curated directory.
+For an exact standalone checkout, use `git clone --branch v0.8.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below. These commands add a community marketplace; they do not install from an official curated directory.
 
 Then ask normally:
 
@@ -133,9 +141,10 @@ The skill routes one field to `ardia_read_page`, several pages or fields to `ard
 | `ardia_preview_inspect` | Read headings, visible controls and horizontal overflow at a specified viewport, without clicking. |
 | `ardia_task_start` · `ardia_task_snapshot` · `ardia_task_read` | Open a task, inspect its interactive snapshot, or read a specific element in later calls. |
 | `ardia_doctor` | Read-only setup check with one next step per failed check. |
+| `ardia_task_handoff` | Show a task's tab to you (`to=user`) and pause the agent on it until you give it back (`to=agent`). |
 | `ardia_task_close` · `ardia_tasks_list` | Close only the tracked task or list local task IDs. The list isn't a liveness check. |
 
-Only opening/closing the task's own tabs mutates browser state. The MCP does not expose arbitrary scripts, cookies, credentials, external submissions, or access to foreground tabs. Page text is untrusted.
+Only opening/closing the task's own tabs and groups, and a handoff you ask for, change browser state. The MCP does not expose arbitrary scripts, cookies, credentials, external submissions, or access to foreground tabs. Page text is untrusted.
 
 ## Standalone MCP or CLI
 
@@ -145,6 +154,8 @@ If plugin installation is unavailable, clone the repository and register `python
 ./ardia-agent-tools start https://ardia.dev/cli/   # prints {"task":"aw-..."}
 ./ardia-agent-tools snapshot aw-...
 ./ardia-agent-tools read aw-... h1
+./ardia-agent-tools handoff aw-... --to user    # show me the tab; the agent waits
+./ardia-agent-tools handoff aw-... --to agent   # give it back
 ./ardia-agent-tools close aw-...
 ```
 
@@ -155,6 +166,7 @@ python3 examples/demo.py all
 python3 examples/mcp_smoke.py
 python3 examples/read_plan_smoke.py --rounds 1
 python3 examples/workflow_proof.py --repeats 3
+python3 examples/space_check.py            # add --handoff to also test taking over a tab
 ```
 
 These run against synthetic loopback pages. The CLI examples cover a docs preview, a parallel release comparison, and resuming a task across invocations. The MCP smoke covers negotiation, tool discovery, reading, and cleanup. See [examples and references](examples/README.md).

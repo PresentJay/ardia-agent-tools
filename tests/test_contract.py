@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class TaskContract(unittest.TestCase):
     def setUp(self):
         scratch = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch}))
+        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch, "ARDIA_AGENT_TOOLS_GROUPS": "0"}))
 
     def test_batch_returns_only_requested_data_and_closes(self):
         seen = []
@@ -29,7 +29,7 @@ class TaskContract(unittest.TestCase):
             self.assertEqual(args[:4], ("--no-changes", "batch", "--bail", "--json"))
             steps = [json.loads(x) for x in args[4:]]
             self.assertEqual(steps, [["open", "https://example.com"], ["get", "text", "h1"]])
-            return json.dumps([{"command": steps[0], "success": True, "result": {"title": "not returned"}},
+            return json.dumps([{"command": steps[0], "success": True, "result": {"title": "not returned", "background": True}},
                                {"command": steps[1], "success": True, "result": {"text": "Fixture"}}])
         with patch.object(tasks, "call", side_effect=browser):
             self.assertEqual(tasks.read_page("https://example.com", "h1")["data"], {"text": "Fixture"})
@@ -66,11 +66,11 @@ def batch_fixture(args):
 class PlanContract(unittest.TestCase):
     def setUp(self):
         scratch = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch}))
+        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch, "ARDIA_AGENT_TOOLS_GROUPS": "0"}))
         self.enterContext(patch.object(tasks, "cli", return_value="ardia"))
 
     def test_two_batches_same_order_no_separate_closes(self):
-        with patch.object(tasks, "call", side_effect=lambda task, *a: batch_fixture(a)) as call:
+        with patch.object(tasks, "call", side_effect=lambda task, *a, **_: batch_fixture(a)) as call:
             rows = mcp.run("ardia_read_plan", {"pages": [fixture("old"), fixture("new")]})["pages"]
         self.assertEqual([r["label"] for r in rows], ["old", "new"])
         self.assertEqual([r["fields"] for r in rows], [{"heading": "Preview", "status": "Ready"}]*2)
@@ -184,13 +184,13 @@ class PackageContract(unittest.TestCase):
         response = mcp.response({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         self.assertEqual({t["name"] for t in response["result"]["tools"]},
                          {"ardia_read_page", "ardia_read_plan", "ardia_task_start", "ardia_task_snapshot",
-                          "ardia_task_read", "ardia_task_close", "ardia_tasks_list", "ardia_checks_list",
+                          "ardia_task_read", "ardia_task_close", "ardia_task_handoff", "ardia_tasks_list", "ardia_checks_list",
                           "ardia_check_save", "ardia_check_run", "ardia_preview_inspect", "ardia_doctor"})
 
 class CheckContract(unittest.TestCase):
     def setUp(self):
         scratch = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch}))
+        self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME": scratch, "ARDIA_AGENT_TOOLS_GROUPS": "0"}))
 
     def test_baseline_change_partial_and_recovery(self):
         pages = [fixture("a"), fixture("b")]

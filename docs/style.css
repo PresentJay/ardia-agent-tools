@@ -53,7 +53,7 @@ figcaption{padding:9px 18px 13px;border-top:1px solid var(--line)}
 .codebox{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:14px 16px;min-width:0}
 .codebox h3{font-size:.85rem;color:var(--accent)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;font: .86rem/1.75 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink)}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0 15px}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:22px 0 15px}
 .cards article{border:1px solid var(--line);background:var(--surface);padding:16px;border-radius:10px}
 .cards article span{font:.75rem ui-monospace,monospace;color:var(--accent)}
 .cards article h3{margin:8px 0 6px}

@@ -9,10 +9,19 @@ The useful unit isn't a new browser command; it's a browser task with an ID and 
 ### What influenced the design
 
 - [Ardia's official CLI](https://ardia.dev/cli/) already provides background tabs, DevTools, and scripts. Use it for richer interactions; this project adds an opinionated task lifecycle and read-only entry points.
-- [ego(lite) Spaces](https://www.egolite.app/document/en/docs/space) illustrate reusing a task ID and keeping parallel results separate. Task IDs here are CLI sessions, not visual Spaces.
+- [ego(lite) Spaces](https://www.egolite.app/document/en/docs/space) illustrate reusing a task ID and keeping parallel results separate. Task IDs here are CLI sessions; since v0.8.0 a task that stays open also gets its own sidebar group.
 - [Aside's developer guide](https://docs.aside.com/help/developers) distinguishes direct browser scripting from handing a job to a built-in agent. Ardia Task stays on the direct-control side.
 
 Run `python3 examples/workflow_proof.py --repeats 1` with a running Ardia and its CLI to exercise a same-URL missing marker and selective retry against synthetic localhost pages.
+
+## Check the agent space on your Ardia
+
+```sh
+python3 examples/space_check.py            # groups, your shown tab, cleanup, concurrent reads
+python3 examples/space_check.py --handoff  # also shows one task tab to you, then puts yours back
+```
+
+Opt-in and local; it uses loopback pages only. While it runs, it polls which tab each window shows and reads only tab IDs. It fails if that ever changes (except during `--handoff`), or if any task tab, `Agent · 127.0.0.1` group or tracked task is left after success, a missing selector, a 3-second timeout and four concurrent reads.
 
 ## Compare browser paths with and without Codex
 

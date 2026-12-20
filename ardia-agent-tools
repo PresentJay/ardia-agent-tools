@@ -42,6 +42,9 @@ def main():
     qa.add_argument("--width", type=int, default=390)
     qa.add_argument("--height", type=int, default=844)
     sub.add_parser("list", help="List IDs tracked by this tool, not your browser tabs")
+    give = sub.add_parser("handoff", help="Show a task's tab to you (--to user), then give it back (--to agent)")
+    give.add_argument("task")
+    give.add_argument("--to", choices=["user", "agent"], required=True)
     doc = sub.add_parser("doctor", help="Check local setup read-only; print one next step per failure")
     doc.add_argument("--json", action="store_true")
     doc.add_argument("--no-agents", action="store_true", help="Skip Claude Code/Codex plugin checks (standalone MCP)")
@@ -73,6 +76,8 @@ def main():
         result = preview.inspect(a.url, a.width, a.height)
     elif a.cmd == "list":
         result = tasks.list_tasks()
+    elif a.cmd == "handoff":
+        result = tasks.handoff(a.task, a.to)
     elif a.cmd == "snapshot":
         result = tasks.snapshot(a.task, a.diff)
     elif a.cmd == "read":

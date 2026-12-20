@@ -26,7 +26,7 @@ def inspect(url, width=390, height=844):
     if type(width) is not int or type(height) is not int or not (320 <= width <= 1920 and 400 <= height <= 1600):
         raise ValueError("Use a viewport between 320×400 and 1920×1600.")
     with tasks.temporary_task() as task:
-        tasks.call(task, "open", url)
+        tasks.open_task(task, url)
         tasks.call(task, "set", "viewport", str(width), str(height))
         tasks.call(task, "wait", "body")
         raw = json.loads(tasks.call(task, "eval", MEASURE, "--isolated", "--json"))
