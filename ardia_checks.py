@@ -23,15 +23,18 @@ def path(name):
 
 
 @contextmanager
-def locked(name):
-    file = path(name)
+def file_lock(file):
     file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with os.fdopen(os.open(file.with_suffix(".lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600), "r+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError("This check is already running.") from None
+            raise ValueError("A check, recipe or recording is already running.") from None
         yield file
+
+
+def locked(name):
+    return file_lock(path(name))
 
 
 def write(file, data):

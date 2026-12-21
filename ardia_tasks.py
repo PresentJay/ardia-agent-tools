@@ -90,6 +90,13 @@ def check_url(value):
     if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password:
         raise ValueError("Provide an http(s) page URL without embedded credentials.")
 
+def stable_url(value):
+    check_url(value)
+    url = urlsplit(value)
+    if url.query or url.fragment:
+        raise ValueError("Recipes need stable URLs without query strings or fragments.")
+    return url.geturl()
+
 # Text of these elements is script source or metadata, where pages keep tokens and keys (#13).
 HIDDEN_SOURCE = re.compile(r"(?i)(^|[\s>+~,(])(script|style|noscript|template|head|meta|link)(?![\w-])")
 
@@ -180,11 +187,12 @@ def cleanup(task):
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError):
         raise RuntimeError(f"Could not verify cleanup. Tracked task: {task}") from None
 
-def start(url, allow=None, dry_run=False, strict=False):
+def start(url, allow=None, dry_run=False, strict=False, record=False):
     check_url(url)
     hosts = check_allow(allow, url)
+    recording = {"record_url": stable_url(url)} if record else {}
     task = reserve()
-    save_state(task, {"allow": hosts, "dry_run": bool(dry_run), "strict": bool(strict)})
+    save_state(task, {"allow": hosts, "dry_run": bool(dry_run), "strict": bool(strict), **recording})
     try:
         open_task(task, url)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as original:
@@ -216,6 +224,8 @@ def handoff(task, to):
     page and refs stay as they are; only the shown tab and who may drive it change."""
     data = state(task)
     if to == "user":
+        if data.get("record_url"):
+            raise ValueError("Finish this recording before handing off. Start a normal task for a handoff.")
         if data.get("holder") != "user":
             if not data.get("tab"):
                 raise ValueError("This task has no sidebar tab to show; start a new task.")
