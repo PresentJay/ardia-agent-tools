@@ -180,16 +180,16 @@ class PackageContract(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertIn(message, result.stderr)
 
-    def test_tools_list_has_one_action_tool_and_no_approval_tool(self):
+    def test_tools_list_marks_both_action_entry_points_and_has_no_approval_tool(self):
         response = mcp.response({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         tools = {t["name"]: t for t in response["result"]["tools"]}
         self.assertEqual(set(tools),
                          {"ardia_read_page", "ardia_read_plan", "ardia_task_start", "ardia_task_snapshot",
                           "ardia_task_read", "ardia_task_close", "ardia_task_handoff", "ardia_tasks_list", "ardia_checks_list",
                           "ardia_check_save", "ardia_check_run", "ardia_preview_inspect", "ardia_doctor",
-                          "ardia_task_act", "ardia_task_actions"})
-        # Only ardia_task_act acts on pages, and no tool or argument can approve an action.
-        self.assertEqual([n for n, t in tools.items() if t["annotations"]["destructiveHint"]], ["ardia_task_act"])
+                          "ardia_task_act", "ardia_task_actions", "ardia_recipe_save", "ardia_recipe_run", "ardia_recipes_list"})
+        self.assertEqual([n for n, t in tools.items() if t["annotations"]["destructiveHint"]],
+                         ["ardia_task_act", "ardia_recipe_run"])
         self.assertEqual(set(tools["ardia_task_act"]["inputSchema"]["properties"]),
                          {"task", "action", "target", "value", "dry_run"})
         for t in tools.values():

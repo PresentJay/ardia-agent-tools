@@ -41,7 +41,14 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Check again.** “Save a public release check for this project.” In a fresh session: “Run my release check again and show only what changed.” An unreadable page is reported as unknown; the previous complete baseline stays intact. Your agent may ask before saving or advancing that local baseline.
 - **Inspect a preview.** “At 390 px, does the preview overflow? Are the menu and docs link visible?” Checks dimensions, headings and visible controls, not what happens when you click.
 
-## Release v0.9.0: safe actions
+## Release v0.10.0: saved action recipes
+
+Record an authorized flow when it takes a click to reveal a field, then replay it without a model.
+Use [Ardia's official hooks](https://ardia.dev/docs/cli/events) to run it
+on a schedule and emit a result only when the observation or a locator changes, or a run first stops.
+[Record and run a recipe](#saved-action-recipes).
+
+### Earlier in v0.9.0: safe actions
 
 - **Act in the agent's own tabs.** `ardia_task_act` (CLI: `act TASK click|type|select|scroll TARGET [VALUE]`) clicks, types, selects and scrolls in a task's own background tab, by snapshot ref (`@e12`) or CSS selector. It never touches your tabs, and it refuses while you hold the task's tab after a handoff.
 - **Your approval, not the agent's.** Before a consequential step (submitting a form, paying, sending or posting, deleting, account or permission changes, or anything it cannot identify), a macOS dialog shows the action, the target, the page address and masked values. Only **Allow** lets it run. **Deny**, closing the dialog, 120 seconds without an answer, or no dialog available all mean no action. The agent has no tool, argument, flag, environment variable or file that answers it. [How the boundary works](#safe-actions).
@@ -106,7 +113,7 @@ claude plugin marketplace add https://github.com/PresentJay/ardia-agent-tools.gi
 
 **Codex** (with plugin marketplace support)
 ```sh
-codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.9.0 && codex plugin add ardia-agent-tools@presentjay-ardia
+codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.10.0 && codex plugin add ardia-agent-tools@presentjay-ardia
 ```
 
 3. In the new session, ask **“Check my Ardia setup.”** The agent runs `ardia_doctor`, which reports each check and, for each failure, exactly one next step.
@@ -114,8 +121,8 @@ codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.9.0 && codex 
 If the agent cannot see the tool, run the same read-only check from the installed copy (or `./ardia-agent-tools doctor` in a checkout):
 
 ```sh
-python3 ~/.claude/plugins/cache/presentjay-ardia/ardia-agent-tools/0.9.0/ardia-agent-tools doctor   # Claude Code
-python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.9.0/ardia-agent-tools doctor    # Codex
+python3 ~/.claude/plugins/cache/presentjay-ardia/ardia-agent-tools/0.10.0/ardia-agent-tools doctor   # Claude Code
+python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.10.0/ardia-agent-tools doctor    # Codex
 ```
 
 | Check | Fails when | Next step it prints |
@@ -128,9 +135,9 @@ python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.9.0/ardia-ag
 
 `doctor` only reads: it does not launch Ardia, change settings, open tabs, or print URLs or account data. It exits 0 when ready and 1 otherwise; `--json` prints the same report, and `--no-agents` skips the plugin checks for a standalone MCP setup.
 
-The Codex line pins v0.9.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the Codex line again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
+The Codex line pins v0.10.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the Codex line again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
 
-For an exact standalone checkout, use `git clone --branch v0.9.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below. These commands add a community marketplace; they do not install from an official curated directory.
+For an exact standalone checkout, use `git clone --branch v0.10.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below. These commands add a community marketplace; they do not install from an official curated directory.
 
 Then ask normally:
 
@@ -149,6 +156,7 @@ The skill routes one field to `ardia_read_page`, several pages or fields to `ard
 | `ardia_read_plan` | Compare pages or read several text fields. Results are labeled by page and per-page failures are reported. |
 | `ardia_read_page` | Read a selector on one URL and close the background tab in the same call. |
 | `ardia_check_save` · `ardia_check_run` · `ardia_checks_list` | Save explicitly requested, non-sensitive read checks; rerun in a new agent session and report only verified deltas. |
+| `ardia_recipe_save` · `ardia_recipe_run` · `ardia_recipes_list` | Save a completed action recording, replay it in a fresh task and report changes or selector repairs. |
 | `ardia_preview_inspect` | Read headings, visible controls and horizontal overflow at a specified viewport, without clicking. |
 | `ardia_task_start` · `ardia_task_snapshot` · `ardia_task_read` | Open a task, inspect its interactive snapshot, or read a specific element in later calls. |
 | `ardia_doctor` | Read-only setup check with one next step per failed check. |
@@ -157,7 +165,7 @@ The skill routes one field to `ardia_read_page`, several pages or fields to `ard
 | `ardia_task_actions` | The task's action log, with masked values. |
 | `ardia_task_close` · `ardia_tasks_list` | Close only the tracked task or list local task IDs. The list isn't a liveness check. |
 
-Opening and closing the task's own tabs and groups, a handoff you ask for, and `ardia_task_act` change browser state. The MCP does not expose arbitrary scripts, cookies, credentials, or access to foreground tabs, and nothing consequential is submitted without your approval. Page text is untrusted.
+Opening and closing the task's own tabs and groups, a handoff you ask for, `ardia_task_act` and `ardia_recipe_run` change browser state. The MCP does not expose arbitrary scripts, cookies, credentials, or access to foreground tabs, and nothing consequential is submitted without your approval. Page text is untrusted.
 
 ## Safe actions
 
@@ -247,6 +255,63 @@ If plugin installation is unavailable, clone the repository and register `python
 ./ardia-agent-tools close aw-...
 ```
 
+## Saved action recipes
+
+Start with a known read-only workflow on an authorized site. Record up to 12 successful clicks
+or untargeted scrolls in the task's background tab, then choose one visible public text element
+to observe. Use stable URLs without query strings or fragments. Finish saving before closing the task.
+
+```sh
+./ardia-agent-tools start https://example.com/releases --record
+./ardia-agent-tools act aw-... click '#show-details'
+./ardia-agent-tools recipe-save release-details aw-... '#status'
+./ardia-agent-tools close aw-...
+./ardia-agent-tools recipe-run release-details
+./ardia-agent-tools recipe-list
+```
+
+In MCP, set `record: true` on `ardia_task_start`, use `ardia_task_act` for each step, then call
+`ardia_recipe_save` with `name`, `task` and the observation's CSS `selector`. Later, use
+`ardia_recipe_run` or `ardia_recipes_list`. Existing read-only checks still use the check commands.
+
+Each run opens a fresh task tab, keeps the recording's host allowlist and preserves strict mode.
+In strict mode, recording and every replay ask again before each click. Keep text entry, selections,
+form controls, submissions and other consequential actions in regular tasks. Recipe files
+under `~/.local/state/ardia-workflow/checks/recipes` contain the URLs, locators, public target labels
+and a digest of the observation. Use public text and URL paths without account data or secrets.
+The result reports whether the text changed without reproducing it.
+
+If an action locator disappears, replay looks for one visible match with the same exact text and
+role, and verifies the original control and destination. A successful repair reports the old
+and new selectors and saves the new locator after the observation succeeds. A locator that now
+points elsewhere, an ambiguous match or a missing observation stops the run. Inspect a stopped
+recipe before explicitly running it again. An interrupted run or observed non-GET request can
+leave an uncertain outcome. Inspect the page before recording a new recipe. A single recipe
+cannot run in parallel with itself.
+
+### Run a recipe from an Ardia hook
+
+Add an entry to your Ardia `hooks.json` after deciding what should run and when.
+Use `ardia config path` to locate the file. Replace the executable path with an absolute path.
+
+```json
+{
+  "hooks": [{
+    "name": "release-details",
+    "every": "30m",
+    "run": ["/absolute/path/ardia-agent-tools", "recipe-run", "release-details", "--hook"],
+    "timeout": 180
+  }]
+}
+```
+
+Use `ardia hooks list` to check the config and `ardia hooks run --log -` to run it in the foreground.
+For multiple strict clicks, size the hook timeout for the expected number of dialogs. `--hook`
+suppresses unchanged results and keeps later firings quiet after a refusal, denial or uncertain
+outcome. For a browser event hook, follow the same argv format and use an unrelated trigger
+such as `system.wake`. Avoid triggers generated by the replay itself. Ardia owns event delivery,
+timing and hook logs. See [Events and hooks](https://ardia.dev/docs/cli/events).
+
 ## Try it without signing in
 
 ```sh
@@ -256,6 +321,7 @@ python3 examples/read_plan_smoke.py --rounds 1
 python3 examples/workflow_proof.py --repeats 3
 python3 examples/space_check.py            # add --handoff to also test taking over a tab
 python3 examples/action_check.py           # safe actions; add --dialog to answer the real dialog
+python3 examples/recipe_check.py           # saved replay and two foreground Ardia hook firings
 ```
 
 These run against synthetic loopback pages. The CLI examples cover a docs preview, a parallel release comparison, and resuming a task across invocations. The MCP smoke covers negotiation, tool discovery, reading, and cleanup. See [examples and references](examples/README.md).

@@ -19,6 +19,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import ardia_checks as checks
 import ardia_tasks as tasks
 
 ACTIONS = ("click", "type", "select", "scroll")
@@ -31,12 +32,16 @@ MAX_VALUE = 2000
 # Both snippets run in Ardia's isolated world, so the page's own scripts cannot patch the DOM APIs they
 # use. IDENTIFY names what a click at the point would reach; it never reads cookies, storage or the
 # values of text fields.
-IDENTIFY = r"""const identify = (P) => {
+IDENTIFY = r"""const atPoint = (P) => {
 let e = document.elementFromPoint(P[0], P[1]);
 if (!e) return null;
-if (/^(I?FRAME|EMBED|OBJECT)$/.test(e.tagName)) return {frame: true};
 e = e.closest('a[href],button,input,select,textarea,summary,label,[role],[contenteditable],[onclick]') || e;
 if (e.tagName === 'LABEL' && e.control) e = e.control;
+return e;
+};
+const describe = e => {
+if (!e) return null;
+if (/^(I?FRAME|EMBED|OBJECT)$/.test(e.tagName)) return {frame: true};
 const t = s => (s || '').replace(/\s+/g, ' ').trim().slice(0, 160);
 const tag = e.tagName.toLowerCase(), type = (e.getAttribute('type') || '').toLowerCase();
 const buttonish = tag === 'input' && /^(submit|button|reset|image)$/.test(type);
@@ -52,6 +57,7 @@ if (f) el.form = {method: (f.getAttribute('method') || 'get').toLowerCase(), act
   fields: [...f.elements].slice(0, 40).map(x => [(x.type || '').toLowerCase(), t(x.name || x.id), t(x.autocomplete)])};
 return {el, fp: JSON.stringify([tag, type, el.role, el.text, el.href, f ? f.action : ''])};
 };
+const identify = P => describe(atPoint(P));
 """
 
 DESCRIBE = IDENTIFY + r"""const P = %s;
@@ -62,7 +68,56 @@ GUARD = IDENTIFY + r"""const allow = %s, P = %s, fp = %s, h = location.hostname;
 if (!/^https?:$/.test(location.protocol) || !allow.some(a => h === a || h.endsWith('.' + a)))
   throw new Error('ardia-guard: page left the allowlist');
 if (P && (identify(P) || {}).fp !== fp) throw new Error('ardia-guard: target changed or moved');
+%s
 return 'ok';"""
+
+# Exact visible text and role provide a fallback when a locator disappears. The DOM path is only
+# a locator. The guard resolves identity and verifies the hit target again just before dispatch.
+RECIPE_TARGET = r"""const identity = e => {
+  if (!e || !e.getClientRects().length || getComputedStyle(e).visibility !== 'visible') return null;
+  const el = (describe(e) || {}).el;
+  if (!el || !el.text || el.text.length >= 160 || el.form || el.formaction || el.type === 'submit'
+      || e.matches('input:not([type="button"]),select,textarea,[contenteditable],[download]')
+      || (e.getAttribute('target') || document.querySelector('base[target]')?.target || '_self') !== '_self')
+    return null;
+  const role = el.role || ({a: 'link', button: 'button', summary: 'button'})[el.tag];
+  if (!role) return null;
+  if (el.href) {
+    const href = new URL(el.href);
+    if (!/^https?:$/.test(href.protocol) || href.username || href.password || /[?#]/.test(el.href)) return null;
+  }
+  return [role, el.text, el.tag, el.type, el.href];
+};
+const selectorOf = e => {
+  if (/^[A-Za-z][\w-]{0,63}$/.test(e.id)
+      && document.querySelectorAll('#' + e.id).length === 1) return '#' + e.id;
+  const path = [];
+  while (e !== document.documentElement) {
+    const parent = e.parentElement;
+    if (!parent) return null;
+    path.unshift(':nth-child(' + ([...parent.children].indexOf(e) + 1) + ')');
+    e = parent;
+  }
+  return ':root > ' + path.join(' > ');
+};
+const resolve = (step, recover) => {
+  if (location.href !== step.url) throw new Error('ardia-guard: recipe page address changed');
+  if (step.action === 'scroll') return {selector: null};
+  const matches = document.querySelectorAll(step.selector);
+  const same = e => JSON.stringify(identity(e)) === JSON.stringify(step.identity);
+  if (matches.length === 1 && same(matches[0])) return {selector: step.selector, element: matches[0]};
+  if (matches.length || !recover) throw new Error('ardia-guard: recipe selector is ambiguous or points elsewhere');
+  const candidates = [...document.querySelectorAll('a[href],button,summary,input,[role]')].filter(e => {
+    const key = identity(e);
+    return key && key[0] === step.identity[0] && key[1] === step.identity[1];
+  });
+  if (candidates.length !== 1 || !same(candidates[0]))
+    throw new Error('ardia-guard: recipe text and role did not identify one matching target');
+  const selector = selectorOf(candidates[0]);
+  if (!selector) throw new Error('ardia-guard: recipe target has no document locator');
+  return {selector, element: candidates[0]};
+};
+"""
 
 
 def _wrap(body):
@@ -275,10 +330,13 @@ def _log(task, entry):
         out.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def actions_log(task):
+def actions_log(task, *, recording=False):
     """The task's action log; still readable after the task closes. ponytail: unbounded JSONL, rotate if it grows."""
     f = log_file(task)
     rows = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line] if f.is_file() else []
+    if not recording:
+        for row in rows:
+            row.pop("replay", None)
     return {"task": task, "actions": rows}
 
 # ---------------------------------------------------------------- acting
@@ -297,7 +355,8 @@ def _js(value):
 
 def _plain_url(url):
     u = urlsplit(url or "")
-    return f"{u.scheme}://{u.netloc}{u.path}" if u.scheme else (url or "")
+    authority = u.netloc.rsplit("@", 1)[-1]
+    return f"{u.scheme}://{authority}{u.path}" if u.scheme else (url or "")
 
 
 def _check_args(action, target, value):
@@ -340,7 +399,16 @@ def _outcome(row):
     return {"url": _plain_url(changes.get("url")) or None, "title": changes.get("title"), "requests": writes}
 
 
-def act(task, action, target=None, value=None, dry_run=False):
+def act(task, action, target=None, value=None, dry_run=False, *, replay=None):
+    if tasks.state(task).get("record_url"):
+        with checks.file_lock(tasks.task_file(task)):
+            return _act(task, action, target, value, dry_run, recording=True)
+    return _act(task, action, target, value, dry_run, replay=replay)
+
+
+def _act(task, action, target, value, dry_run, *, recording=False, replay=None):
+    if replay and (action not in ("click", "scroll") or (action == "scroll" and target is not None)):
+        raise ValueError("Recipes can replay only repeatable clicks or untargeted scrolls.")
     if action == "scroll" and value is None and target in ("up", "down", "left", "right"):
         target, value = None, target              # `act TASK scroll down`
     _check_args(action, target, value)
@@ -356,18 +424,36 @@ def act(task, action, target=None, value=None, dry_run=False):
     def finish(result, ok=False, **extra):
         entry.update(result=result, **extra)
         _log(task, entry)
-        return {"ok": ok, **{k: v for k, v in entry.items() if k != "time"}}
+        return {"ok": ok, **{k: v for k, v in entry.items() if k not in ("time", "replay")}}
 
     point = None
+    repaired = None
     try:
+        if replay:
+            js = IDENTIFY + RECIPE_TARGET + "return resolve(" + _js(replay) + ", true).selector;"
+            (located,) = _steps(task, [["eval", _wrap(js), "--isolated"]])
+            target = located.get("result")
+            _check_args(action, target, value)
+            if target != replay["selector"]:
+                repaired = target
+            entry["target"] = target
         if action != "scroll":
             _, box = _steps(task, [["scrollintoview", target], ["get", "box", target]])
             if not all(isinstance(box.get(k), (int, float)) for k in ("x", "y", "width", "height")):
                 raise RuntimeError("Ardia did not report where the target is.")
             point = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
-        (described,) = _steps(task, [["eval", _wrap(DESCRIBE % _js(point)), "--isolated"]])
+        describe_js = DESCRIBE % _js(point)
+        if recording and action == "click":
+            describe_js = IDENTIFY + RECIPE_TARGET + r"""const P = %s, e = atPoint(P), key = identity(e), original = %s;
+let selector = key ? selectorOf(e) : null;
+try {
+  const matches = document.querySelectorAll(original);
+  if (key && matches.length === 1 && matches[0] === e) selector = original;
+} catch (_) {}
+return {url: location.href, ...identify(P), identity: key, selector};""" % (_js(point), _js(target))
+        (described,) = _steps(task, [["eval", _wrap(describe_js), "--isolated"]])
     except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
-        return finish("failed", reason=str(exc)[:300] or "timed out")
+        return finish("refused" if replay else "failed", reason=str(exc)[:300] or "timed out")
     info = described.get("result") if isinstance(described.get("result"), dict) else {}
     el = info.get("el") or {}
     entry.update(label=el.get("text") or None, url=_plain_url(info.get("url")))
@@ -378,6 +464,8 @@ def act(task, action, target=None, value=None, dry_run=False):
     if refused:
         return finish("refused", reason=refused)
     reasons = classify(action, info, value, strict)
+    if replay and classify(action, info, value):
+        return finish("refused", reason="The target now needs a kind of approval that a repeatable step cannot use.")
     if dry:
         return finish("dry_run", ok=True, needs_approval=bool(reasons), reasons=reasons)
     if reasons:
@@ -385,7 +473,14 @@ def act(task, action, target=None, value=None, dry_run=False):
         if entry["approval"] != "approved":
             return finish("not_run", hint="The user did not approve this action, so it did not run. "
                                           "Do not retry unless the user asks you to.")
-    guard = ["eval", _wrap(GUARD % (_js(allow), _js(point), _js(info.get("fp")))), "--isolated"]
+    recipe_guard = ""
+    if replay:
+        recipe_guard = RECIPE_TARGET + (
+            "const resolved = resolve(%s, true);\n"
+            "if (resolved.selector !== %s || (P && resolved.element !== atPoint(P))) "
+            "throw new Error('ardia-guard: recipe target changed after review');"
+        ) % (_js(replay), _js(target))
+    guard = ["eval", _wrap(GUARD % (_js(allow), _js(point), _js(info.get("fp")), recipe_guard)), "--isolated"]
     try:
         _, row = _steps(task, [guard, _command(action, target, value)])
     except subprocess.TimeoutExpired:
@@ -393,6 +488,21 @@ def act(task, action, target=None, value=None, dry_run=False):
     except RuntimeError as exc:
         text = str(exc)
         if "ardia-guard:" in text:
-            return finish("refused", reason=text.split("ardia-guard:", 1)[1].strip()[:120])
-        return finish("failed", reason=text[:300])
-    return finish("done", ok=True, outcome=_outcome(row))
+            return finish("unknown" if replay else "refused", reason=text.split("ardia-guard:", 1)[1].strip()[:120])
+        return finish("unknown" if replay else "failed", reason=text[:300])
+    outcome = _outcome(row)
+    if replay and outcome["requests"]:
+        return finish("unknown", reason="Ardia observed a non-GET request. Inspect the page before attempting another flow.")
+    if recording and not classify(action, info, value) and not outcome["requests"]:
+        url = info.get("url") or ""
+        selector = info.get("selector")
+        identity = info.get("identity")
+        supported = (action == "scroll" and target is None) or (
+            action == "click" and selector and identity and not sensitive_kind(identity[1]))
+        if supported and url == _plain_url(url) and host_allowed(urlsplit(url).hostname, allow):
+            entry["replay"] = {"url": url, "action": action, "selector": selector}
+            if action == "click":
+                entry["replay"]["identity"] = identity
+            else:
+                entry["replay"]["value"] = value
+    return finish("done", ok=True, outcome=outcome, **({"repaired_selector": repaired} if repaired else {}))

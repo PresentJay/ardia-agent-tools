@@ -10,6 +10,7 @@ import ardia_checks as checks
 import ardia_preview as preview
 import ardia_doctor as doctor
 import ardia_actions as actions
+import ardia_recipes as recipes
 
 MAX_PLAN_INPUT = 100_000
 
@@ -33,6 +34,7 @@ def main():
     s.add_argument("--allow", action="append", metavar="HOST", help="also allow actions on HOST (repeatable)")
     s.add_argument("--dry-run", action="store_true", help="actions only log what they would do")
     s.add_argument("--strict", action="store_true", help="every click asks you first (also ARDIA_AGENT_TOOLS_STRICT=1)")
+    s.add_argument("--record", action="store_true", help="record a repeatable flow for recipe-save")
     act = sub.add_parser("act", help="click, type, select or scroll in a task's own tab; consequential steps ask you first")
     act.add_argument("task")
     act.add_argument("action", choices=actions.ACTIONS)
@@ -49,6 +51,14 @@ def main():
     run = sub.add_parser("check-run", help="Run a saved check and report changes")
     run.add_argument("name")
     sub.add_parser("check-list", help="List saved checks")
+    save_recipe = sub.add_parser("recipe-save", help="Save a completed recording using a public text observation")
+    save_recipe.add_argument("name")
+    save_recipe.add_argument("task")
+    save_recipe.add_argument("selector")
+    run_recipe = sub.add_parser("recipe-run", help="Replay a recipe in a new background tab")
+    run_recipe.add_argument("name")
+    run_recipe.add_argument("--hook", action="store_true", help="print only changes or the first failure")
+    sub.add_parser("recipe-list", help="List saved action recipes")
     qa = sub.add_parser("preview", help="Read-only viewport inspection")
     qa.add_argument("url")
     qa.add_argument("--width", type=int, default=390)
@@ -73,7 +83,7 @@ def main():
         print(json.dumps(report, ensure_ascii=False) if a.json else doctor.render(report))
         sys.exit(0 if report["ready"] else 1)
     if a.cmd == "start":
-        result = tasks.start(a.url, a.allow, a.dry_run, a.strict)
+        result = tasks.start(a.url, a.allow, a.dry_run, a.strict, a.record)
     elif a.cmd == "act":
         result = actions.act(a.task, a.action, a.target, a.value, a.dry_run)
     elif a.cmd == "actions":
@@ -88,6 +98,14 @@ def main():
         result = checks.run(a.name)
     elif a.cmd == "check-list":
         result = checks.list_checks()
+    elif a.cmd == "recipe-save":
+        result = recipes.save(a.name, a.task, a.selector)
+    elif a.cmd == "recipe-run":
+        result = recipes.run(a.name, hook=a.hook)
+        if a.hook and result["status"] in ("unchanged", "paused"):
+            return
+    elif a.cmd == "recipe-list":
+        result = recipes.list_recipes()
     elif a.cmd == "preview":
         result = preview.inspect(a.url, a.width, a.height)
     elif a.cmd == "list":
@@ -102,6 +120,8 @@ def main():
         result = tasks.close(a.task)
     print(json.dumps(result, ensure_ascii=False))
     if a.cmd == "act" and not result.get("ok"):
+        sys.exit(1)
+    if a.cmd == "recipe-run" and result["status"] in ("stopped", "blocked", "paused"):
         sys.exit(1)
 
 if __name__ == "__main__":
