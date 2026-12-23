@@ -41,6 +41,12 @@ Ardia already does background tabs. This plugin makes batching the default for c
 - **Check again.** “Save a public release check for this project.” In a fresh session: “Run my release check again and show only what changed.” An unreadable page is reported as unknown; the previous complete baseline stays intact. Your agent may ask before saving or advancing that local baseline.
 - **Inspect a preview.** “At 390 px, does the preview overflow? Are the menu and docs link visible?” Checks dimensions, headings and visible controls, not what happens when you click.
 
+## Release v0.11.0: safer repeat checks
+
+Failed input actions mask unverified values. Doctor checks the running Ardia control socket,
+and scheduled recipes report locator-only repairs separately from data changes.
+[Release notes](https://github.com/PresentJay/ardia-agent-tools/releases/tag/v0.11.0).
+
 ## Release v0.10.0: saved action recipes
 
 Record an authorized flow when it takes a click to reveal a field, then replay it without a model.
@@ -113,7 +119,7 @@ claude plugin marketplace add https://github.com/PresentJay/ardia-agent-tools.gi
 
 **Codex** (with plugin marketplace support)
 ```sh
-codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.10.0 && codex plugin add ardia-agent-tools@presentjay-ardia
+codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.11.0 && codex plugin add ardia-agent-tools@presentjay-ardia
 ```
 
 3. In the new session, ask **“Check my Ardia setup.”** The agent runs `ardia_doctor`, which reports each check and, for each failure, exactly one next step.
@@ -121,8 +127,8 @@ codex plugin marketplace add PresentJay/ardia-agent-tools --ref v0.10.0 && codex
 If the agent cannot see the tool, run the same read-only check from the installed copy (or `./ardia-agent-tools doctor` in a checkout):
 
 ```sh
-python3 ~/.claude/plugins/cache/presentjay-ardia/ardia-agent-tools/0.10.0/ardia-agent-tools doctor   # Claude Code
-python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.10.0/ardia-agent-tools doctor    # Codex
+python3 ~/.claude/plugins/cache/presentjay-ardia/ardia-agent-tools/0.11.0/ardia-agent-tools doctor   # Claude Code
+python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.11.0/ardia-agent-tools doctor    # Codex
 ```
 
 | Check | Fails when | Next step it prints |
@@ -135,9 +141,9 @@ python3 ~/.codex/plugins/cache/presentjay-ardia/ardia-agent-tools/0.10.0/ardia-a
 
 `doctor` only reads: it does not launch Ardia, change settings, open tabs, or print URLs or account data. It exits 0 when ready and 1 otherwise; `--json` prints the same report, and `--no-agents` skips the plugin checks for a standalone MCP setup.
 
-The Codex line pins v0.10.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the Codex line again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
+The Codex line pins v0.11.0. To update an older pin, run `codex plugin marketplace remove presentjay-ardia`, then run the Codex line again. The Claude Code marketplace follows this repository's default branch. Update it with `claude plugin marketplace update presentjay-ardia` and `claude plugin update ardia-agent-tools@presentjay-ardia` using the scope of your original installation.
 
-For an exact standalone checkout, use `git clone --branch v0.10.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below. These commands add a community marketplace; they do not install from an official curated directory.
+For an exact standalone checkout, use `git clone --branch v0.11.0 --depth 1 https://github.com/PresentJay/ardia-agent-tools.git` and register the local stdio server described below. These commands add a community marketplace; they do not install from an official curated directory.
 
 Then ask normally:
 
