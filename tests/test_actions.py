@@ -36,6 +36,9 @@ class ActFake(FakeArdia):
         self.dialog = "deny"       # allow | deny | timeout | crash
         self.summaries = []
         self.after_describe = None  # callable run after a describe, to change the page
+        self.empty_viewport = False
+        self.resize_error = False
+        self.resizes = 0
 
     def __call__(self, args, **kwargs):
         if args[0] == "/usr/bin/osascript":
@@ -46,6 +49,13 @@ class ActFake(FakeArdia):
         return super().__call__(args, **kwargs)
 
     def dispatch(self, args):
+        if args[0] == "browse" and args[4:] == ["set", "viewport", "800", "600"]:
+            self.own(args[2])
+            self.resizes += 1
+            if self.resize_error:
+                return "Could not set a background viewport", 1
+            self.empty_viewport = False
+            return "{}", 0
         if args[0] == "browse" and args[4:7] == ["batch", "--bail", "--json"]:
             session, rows = args[2], []
             for step in map(json.loads, args[7:]):
@@ -95,8 +105,8 @@ class ActFake(FakeArdia):
                     return False, {"error": "Evaluation error: Error: ardia-guard: target changed or moved"}
                 return True, {"result": "ok"}
             point = json.loads(re.search(r"const P = (.*?);\n", js).group(1))
-            out = {"url": url}
-            target = point and self.at(point)
+            out = {"url": url, "emptyViewport": bool(point and self.empty_viewport)}
+            target = point and not self.empty_viewport and self.at(point)
             if target:
                 out.update(el=target, fp=self.fp(target)) if target.get("tag") != "iframe" else out.update(frame=True)
             if self.after_describe:
@@ -233,6 +243,54 @@ class SafeActions(unittest.TestCase):
         r = actions.act(dry, "type", "pw", "hunter2!", dry_run=False)     # the task's dry-run wins
         self.assertEqual((r["result"], r["value"]), ("dry_run", "[masked password, 8 chars]"))
         self.assertEqual((self.fake.acted, self.fake.summaries), ([], []))
+
+    def test_unverified_value_is_masked_and_input_errors_are_safe(self):
+        value = "local-fixture-value"
+        self.page(pw=el(tag="input", type="password", text="Password"))
+        missing = actions.act(self.task, "type", "missing", value)
+        self.assertEqual(missing["result"], "failed")
+        self.assertIn("masked unverified", missing["value"])
+        step = self.fake.step
+
+        def failing_fill(session, argv):
+            if argv[0] == "fill":
+                return False, {"error": f"Input failed for {value}"}
+            return step(session, argv)
+
+        self.fake.step = failing_fill
+        failed = actions.act(self.task, "type", "pw", value)
+        self.assertEqual(failed["reason"], "Ardia could not complete the input action.")
+        self.assertEqual(failed["value"], f"[masked password, {len(value)} chars]")
+        self.assertNotIn(value, json.dumps([missing, failed, self.log()]))
+
+    def test_sensitive_value_reflected_by_page_is_redacted(self):
+        value = "local-fixture-value"
+        self.page(pw=el(tag="input", type="password", text=f"Confirm {value}"))
+        step = self.fake.step
+
+        def reflected_fill(session, argv):
+            if argv[0] == "fill":
+                return True, {"changes": {"url": f"https://shop.example/{value}", "title": value,
+                                           "network": [{"method": "POST", "url": f"https://shop.example/{value}"}]}}
+            return step(session, argv)
+
+        self.fake.step = reflected_fill
+        result = actions.act(self.task, "type", "pw", value)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["outcome"]["requests"], ["POST https://shop.example/[masked]"])
+        self.assertNotIn(value, json.dumps([result, self.log()]))
+
+    def test_zero_viewport_rechecks_target_and_keeps_approval(self):
+        self.page(buy=el(text="Place order", form=POST_ORDER))
+        self.fake.empty_viewport = True
+        result = actions.act(self.task, "click", "buy")
+        self.assertEqual((result["approval"], result["label"]), ("denied", "Place order"))
+        self.assertEqual((self.fake.resizes, len(self.fake.summaries), self.fake.acted), (1, 1, []))
+
+        self.fake.empty_viewport = self.fake.resize_error = True
+        result = actions.act(self.task, "click", "buy")
+        self.assertEqual(result["result"], "failed")
+        self.assertEqual((self.fake.resizes, len(self.fake.summaries), self.fake.acted), (2, 1, []))
 
     def test_user_held_tab_is_never_acted_on(self):
         self.fake.groups = {}

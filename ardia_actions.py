@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import ardia_checks as checks
 import ardia_tasks as tasks
@@ -58,10 +58,11 @@ if (f) el.form = {method: (f.getAttribute('method') || 'get').toLowerCase(), act
 return {el, fp: JSON.stringify([tag, type, el.role, el.text, el.href, f ? f.action : ''])};
 };
 const identify = P => describe(atPoint(P));
+const emptyViewport = () => innerWidth === 0 || innerHeight === 0;
 """
 
 DESCRIBE = IDENTIFY + r"""const P = %s;
-return Object.assign({url: location.href}, P ? identify(P) : {});"""
+return Object.assign({url: location.href, emptyViewport: !!P && emptyViewport()}, P ? identify(P) : {});"""
 
 # A thrown error makes Ardia's --bail batch stop before the action step.
 GUARD = IDENTIFY + r"""const allow = %s, P = %s, fp = %s, h = location.hostname;
@@ -305,14 +306,14 @@ def approve(summary):
     return "no_approval_ui"
 
 
-def summary_text(entry, reasons):
+def summary_text(entry, reasons, *, redact=lambda text: text):
     value = entry.get("value")
     return "\n".join([
-        f"An AI agent wants to {entry['action'].upper()} on {_clean(urlsplit(entry['url']).hostname, 80)}.",
+        f"An AI agent wants to {entry['action'].upper()} on {_clean(redact(urlsplit(entry['url']).hostname), 80)}.",
         "",
-        f"Target: “{_clean(entry.get('label'), 120)}” ({_clean(entry.get('target'), 80)})",
+        f"Target: “{_clean(redact(entry.get('label')), 120)}” ({_clean(redact(entry.get('target')), 80)})",
         *( [f"Value: {_clean(value, 120)}"] if value is not None else [] ),
-        f"Page: {_clean(entry['url'], 200)}",
+        f"Page: {_clean(redact(entry['url']), 200)}",
         f"Why you are asked: {_clean('; '.join(reasons), 300)}",
         "",
         "Labels come from the web page. Allow only if you asked for exactly this.",
@@ -399,6 +400,27 @@ def _outcome(row):
     return {"url": _plain_url(changes.get("url")) or None, "title": changes.get("title"), "requests": writes}
 
 
+def _describe_target(task, action, target, recording):
+    point = None
+    if action != "scroll":
+        _, box = _steps(task, [["scrollintoview", target], ["get", "box", target]])
+        if not all(isinstance(box.get(k), (int, float)) for k in ("x", "y", "width", "height")):
+            raise RuntimeError("Ardia did not report where the target is.")
+        point = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+    describe_js = DESCRIBE % _js(point)
+    if recording and action == "click":
+        describe_js = IDENTIFY + RECIPE_TARGET + r"""const P = %s, e = atPoint(P), key = identity(e), original = %s;
+let selector = key ? selectorOf(e) : null;
+try {
+  const matches = document.querySelectorAll(original);
+  if (key && matches.length === 1 && matches[0] === e) selector = original;
+} catch (_) {}
+return {url: location.href, emptyViewport: emptyViewport(), ...identify(P), identity: key, selector};""" % (_js(point), _js(target))
+    (described,) = _steps(task, [["eval", _wrap(describe_js), "--isolated"]])
+    info = described.get("result")
+    return point, info if isinstance(info, dict) else {}
+
+
 def act(task, action, target=None, value=None, dry_run=False, *, replay=None):
     if tasks.state(task).get("record_url"):
         with checks.file_lock(tasks.task_file(task)):
@@ -417,16 +439,29 @@ def _act(task, action, target, value, dry_run, *, recording=False, replay=None):
     allow = st.get("allow") or []
     dry = bool(dry_run or st.get("dry_run"))
     strict = strict_mode(st)
+    has_value = action in ("type", "select")
+    protected = has_value
     entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "task": task, "action": action, "target": target,
-             "label": None, "url": None, "value": mask(value) if action in ("type", "select") else value,
+             "label": None, "url": None,
+             "value": f"[masked unverified value, {len(value)} chars]" if has_value else value,
              **({"strict": True} if strict else {})}
+
+    def redact(text):
+        if protected and value and isinstance(text, str):
+            encoded = quote(value, safe="", errors="surrogatepass")
+            if encoded != value:
+                text = text.replace(encoded, "[masked]")
+            return text.replace(value, "[masked]")
+        return text
 
     def finish(result, ok=False, **extra):
         entry.update(result=result, **extra)
+        for field in ("target", "label", "url", "reason"):
+            if field in entry:
+                entry[field] = redact(entry[field])
         _log(task, entry)
         return {"ok": ok, **{k: v for k, v in entry.items() if k not in ("time", "replay")}}
 
-    point = None
     repaired = None
     try:
         if replay:
@@ -437,39 +472,32 @@ def _act(task, action, target, value, dry_run, *, recording=False, replay=None):
             if target != replay["selector"]:
                 repaired = target
             entry["target"] = target
-        if action != "scroll":
-            _, box = _steps(task, [["scrollintoview", target], ["get", "box", target]])
-            if not all(isinstance(box.get(k), (int, float)) for k in ("x", "y", "width", "height")):
-                raise RuntimeError("Ardia did not report where the target is.")
-            point = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
-        describe_js = DESCRIBE % _js(point)
-        if recording and action == "click":
-            describe_js = IDENTIFY + RECIPE_TARGET + r"""const P = %s, e = atPoint(P), key = identity(e), original = %s;
-let selector = key ? selectorOf(e) : null;
-try {
-  const matches = document.querySelectorAll(original);
-  if (key && matches.length === 1 && matches[0] === e) selector = original;
-} catch (_) {}
-return {url: location.href, ...identify(P), identity: key, selector};""" % (_js(point), _js(target))
-        (described,) = _steps(task, [["eval", _wrap(describe_js), "--isolated"]])
-    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
-        return finish("refused" if replay else "failed", reason=str(exc)[:300] or "timed out")
-    info = described.get("result") if isinstance(described.get("result"), dict) else {}
+        point, info = _describe_target(task, action, target, recording)
+        if info.get("emptyViewport") and not refuse_reason(info, allow):
+            # Ardia only sets a viewport on a tab this session opened and never showed.
+            tasks.call(task, "set", "viewport", "800", "600")
+            point, info = _describe_target(task, action, target, recording)
+            if info.get("emptyViewport"):
+                return finish("refused", reason="The background tab has no usable viewport.")
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        reason = "Ardia could not verify the input target." if has_value else str(exc)[:300] or "timed out"
+        return finish("refused" if replay else "failed", reason=reason)
     el = info.get("el") or {}
     entry.update(label=el.get("text") or None, url=_plain_url(info.get("url")))
-    if action in ("type", "select"):
+    if has_value and el and info.get("fp"):
         entry["value"] = mask(value, el)
+        protected = entry["value"] != value[:200]
 
     refused = refuse_reason(info, allow)
     if refused:
         return finish("refused", reason=refused)
-    reasons = classify(action, info, value, strict)
+    reasons = [redact(reason) for reason in classify(action, info, value, strict)]
     if replay and classify(action, info, value):
         return finish("refused", reason="The target now needs a kind of approval that a repeatable step cannot use.")
     if dry:
         return finish("dry_run", ok=True, needs_approval=bool(reasons), reasons=reasons)
     if reasons:
-        entry.update(reasons=reasons, approval=approve(summary_text(entry, reasons)))
+        entry.update(reasons=reasons, approval=approve(summary_text(entry, reasons, redact=redact)))
         if entry["approval"] != "approved":
             return finish("not_run", hint="The user did not approve this action, so it did not run. "
                                           "Do not retry unless the user asks you to.")
@@ -485,12 +513,17 @@ return {url: location.href, ...identify(P), identity: key, selector};""" % (_js(
         _, row = _steps(task, [guard, _command(action, target, value)])
     except subprocess.TimeoutExpired:
         return finish("unknown", reason="Ardia timed out after the action started; check the page before going on.")
-    except RuntimeError as exc:
+    except (RuntimeError, ValueError, OSError) as exc:
         text = str(exc)
         if "ardia-guard:" in text:
-            return finish("unknown" if replay else "refused", reason=text.split("ardia-guard:", 1)[1].strip()[:120])
-        return finish("unknown" if replay else "failed", reason=text[:300])
+            reason = "The input target changed or could not be verified." if has_value else text.split("ardia-guard:", 1)[1].strip()[:120]
+            return finish("unknown" if replay else "refused", reason=reason)
+        return finish("unknown" if replay else "failed",
+                      reason="Ardia could not complete the input action." if has_value else text[:300])
     outcome = _outcome(row)
+    if protected:
+        outcome.update(url=redact(outcome["url"]), title=redact(outcome["title"]),
+                       requests=[redact(request) for request in outcome["requests"]])
     if replay and outcome["requests"]:
         return finish("unknown", reason="Ardia observed a non-GET request. Inspect the page before attempting another flow.")
     if recording and not classify(action, info, value) and not outcome["requests"]:

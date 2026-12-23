@@ -97,6 +97,15 @@ class Recipes(unittest.TestCase):
         self.assertEqual(result["repairs"][0]["after"], "#new-details")
         self.assertEqual(recipes.run("fixture")["status"], "unchanged")
 
+    def test_repair_only_hook_is_not_a_data_change(self):
+        self.save()
+        self.fake.elements["#new-details"] = self.fake.elements.pop("#details")
+        self.fake.locator = "#new-details"
+        result = recipes.run("fixture", hook=True)
+        self.assertEqual((result["status"], result["observation_changed"]), ("repaired", False))
+        self.assertEqual(result["repairs"][0]["after"], "#new-details")
+        self.assertEqual(recipes.run("fixture", hook=True)["status"], "unchanged")
+
     def test_uncertain_step_and_overlapping_runs_cannot_repeat_a_click(self):
         self.save()
         with checks.file_lock(recipes.path("fixture")), self.assertRaisesRegex(ValueError, "already running"):
