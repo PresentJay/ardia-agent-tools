@@ -114,7 +114,10 @@ def run(name, *, hook=False):
                     for repair in repairs:
                         definition["steps"][repair["step"] - 1]["selector"] = repair["after"]
                     record.update(definition=definition, baseline=observed)
-                    answer = {"name": name, "status": "changed" if changed or repairs else "unchanged",
+                    status = "changed" if changed else "unchanged"
+                    if repairs and not changed:
+                        status = "repaired" if hook else "changed"
+                    answer = {"name": name, "status": status,
                               "observation_changed": changed, "repairs": repairs}
         finally:
             tasks.cleanup(task)

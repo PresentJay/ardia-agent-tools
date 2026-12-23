@@ -18,10 +18,12 @@ INSTALL = {
 NEXT = {
     "python": "Install Python 3.9 or later (macOS: xcode-select --install), then rerun doctor.",
     "ardia_cli": "Install Ardia, enable Settings > Plugins > Command Line (https://ardia.dev/cli/), then rerun doctor.",
-    "ardia_running": "Open Ardia, then rerun doctor. If it is open, enable Settings > Plugins > Command Line.",
+    "ardia_running": "Open Ardia if needed and check that the CLI points to its data directory, then rerun doctor.",
     "cli_control": "In Ardia, open Settings > Plugins > Command Line and approve control, then rerun doctor.",
     "agent": "Install Claude Code or Codex, then run its install command from the README.",
 }
+CONTROL_REFUSAL = ("control is off", "control is disabled", "not approved", "approval required",
+                   "permission denied by ardia", "control refused")
 
 
 def _run(*args, timeout=10):
@@ -91,25 +93,28 @@ def diagnose(agents=True):
     if rows[-1]["status"] != "ok":
         rows += [_skip("ardia_running", "needs ardia_cli"), _skip("cli_control", "needs ardia_cli")]
     else:
-        # hello and plugins are documented read methods on Ardia's control socket.
         p, out = _run(cli, "call", "hello", "--json")
         ok = bool(p and not p.returncode)
         try:
             detail = f"Ardia {json.loads(p.stdout)['version']}" if ok else out
         except (ValueError, KeyError, TypeError):
             detail = "control socket answered"
-        rows.append(_row("ardia_running", ok, detail))
+        refused = any(reason in out.lower() for reason in CONTROL_REFUSAL) if not ok else False
+        rows.append(_row("ardia_running", ok or refused, "Ardia answered" if refused else detail))
         if rows[-1]["status"] != "ok":
             rows.append(_skip("cli_control", "needs ardia_running"))
+        elif refused:
+            rows.append(_row("cli_control", False, detail))
         else:
-            p, out = _run(cli, "call", "plugins", "--json")
+            # Test the running browser's control socket, independent of installed manifest metadata.
+            p, out = _run(cli, "call", "status", "--json")
             try:
-                plugin = next(x for x in json.loads(p.stdout) if x.get("name") == "cli")
-                ok = plugin.get("enabled") is True and plugin.get("active") is True and not plugin.get("needsReview")
-                detail = f"enabled={plugin.get('enabled')} active={plugin.get('active')} needsReview={plugin.get('needsReview')}"
-            except (AttributeError, TypeError, ValueError, StopIteration):
-                ok, detail = False, out or "Command Line plugin not listed"
-            rows.append(_row("cli_control", ok, detail))
+                ok = bool(p and not p.returncode and isinstance(json.loads(p.stdout).get("version"), str))
+            except (AttributeError, ValueError):
+                ok = False
+            refused = any(reason in out.lower() for reason in CONTROL_REFUSAL) if not ok else False
+            rows.append(_row("cli_control", ok, "status read succeeded" if ok else out or "No valid status response",
+                             None if refused else "Check Ardia and Command Line compatibility, then rerun doctor."))
     if agents:
         rows += _agent_rows()
     return {"ready": all(r["status"] != "fail" for r in rows), "checks": rows}
